@@ -12,6 +12,7 @@ import type {
   AttachmentDataInput,
   BotSummary,
   ConversationSnapshot,
+  CreateBotInput,
   DraftAttachment,
   QueuedMessageReceipt,
   QueueSnapshot,
@@ -20,10 +21,10 @@ import type {
   SetMessageReactionInput,
   UpdateBotInput,
 } from "../shared/ipc";
-import { isClaudeModel, isReasoningEffort } from "../shared/ipc";
+import { isAgentModel, isClaudeModel, isReasoningEffort } from "../shared/ipc";
 import type { AgentClient, AgentProvider } from "./agent-client";
 import { AppServerError, CodexAppServerClient } from "./app-server-client";
-import type { BotStore } from "./bot-store";
+import { type BotStore, DEFAULT_AGENT_MODEL } from "./bot-store";
 import { BROWSER_DYNAMIC_TOOLS, type BrowserHost, OPENBOT_BROWSER_NAMESPACE } from "./browser-host";
 import { ClaudeAgentClient } from "./claude-client";
 import {
@@ -147,9 +148,12 @@ const FALLBACK_MODELS: AgentModelOption[] = [
 ];
 
 interface ModelListResponse {
+  nextCursor?: string | null;
   data: Array<{
     model?: string;
     displayName?: string;
+    description?: string;
+    isDefault?: boolean;
     defaultReasoningEffort?: string;
     supportedReasoningEfforts?: Array<{ reasoningEffort?: string }>;
     hidden?: boolean;
@@ -228,15 +232,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return structuredClone(this.#models);
   }
 
-  async createBot(): Promise<BotSummary> {
-    let bot = await this.#store.createBot();
-    if (this.#preferredProvider === "claude") {
-      bot = await this.#store.updateBot({
-        botId: bot.id,
-        model: "claude-opus-5",
-        reasoningEffort: "high",
-      });
+  async createBot(input: CreateBotInput = {}): Promise<BotSummary> {
+    const provider =
+      input.provider ?? (input.model ? providerForModel(input.model) : this.#preferredProvider);
+    if (provider !== "codex" && provider !== "claude") throw new Error("Unknown provider.");
+    if (input.model && providerForModel(input.model) !== provider) {
+      throw new Error("The selected model does not belong to this provider.");
     }
+    const { provider: _provider, ...profile } = input;
+    const providerModels = this.#models.filter((model) => providerForModel(model.id) === provider);
+    const discoveredDefault = providerModels.find((model) => model.isDefault) ?? providerModels[0];
+    // Creating an inactive profile never starts a provider or changes the team's default.
+    const bot = await this.#store.createBot({
+      ...profile,
+      model:
+        input.model ??
+        (this.#clients.has(provider) ? discoveredDefault?.id : undefined) ??
+        (provider === "claude" ? "claude-opus-5" : DEFAULT_AGENT_MODEL),
+      reasoningEffort:
+        input.reasoningEffort ??
+        (this.#clients.has(provider) ? discoveredDefault?.defaultReasoningEffort : undefined) ??
+        (provider === "claude" ? "high" : "medium"),
+    });
     this.#emit({ type: "bots-changed", bots: this.#store.list() });
     return bot;
   }
@@ -356,9 +373,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (cached?.activeTurnId) return structuredClone(cached);
     const revisionAtStart = cached?.revision ?? 0;
 
-    if (!this.#clientForBot(bot) && this.#initialized) {
-      await this.ensureProvider(providerForBot(bot));
-    }
+    // Reading local history must not launch or retry an unavailable provider.
     const client = this.#clientForBot(bot);
     if (!bot.threadId || !client || this.#status.phase !== "ready") {
       const snapshot = this.#ensureSnapshot(botId, bot.threadId);
@@ -428,6 +443,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   async sendMessage(input: SendMessageInput): Promise<QueuedMessageReceipt> {
     const bot = await this.#store.getOrCreate(input.botId);
     await this.ensureProvider(providerForBot(bot));
+    this.#modelSettings(bot);
     const receipt = await this.#mailbox.enqueue({
       sender: { kind: "user" },
       recipientBotIds: [bot.id],
@@ -710,6 +726,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }, delayMs);
   }
 
+  #modelSettings(bot: BotSummary): { model: string; effort?: BotSummary["reasoningEffort"] } {
+    const option = this.#models.find((model) => model.id === bot.model);
+    if (!option)
+      throw new Error(
+        "The saved model is not in the current provider catalog. Choose an available model in the model picker.",
+      );
+    return {
+      model: bot.model,
+      ...(option.supportedReasoningEfforts.length
+        ? {
+            effort: option.supportedReasoningEfforts.includes(bot.reasoningEffort)
+              ? bot.reasoningEffort
+              : option.defaultReasoningEffort,
+          }
+        : {}),
+    };
+  }
+
   async #ensureThread(bot: BotSummary, client: AgentClient): Promise<string> {
     if (bot.threadId) {
       this.#threadToBot.set(bot.threadId, bot.id);
@@ -720,8 +754,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
 
     const response = await client.request<ThreadResponse>("thread/start", {
-      model: bot.model,
-      effort: bot.reasoningEffort,
+      ...this.#modelSettings(bot),
       cwd: bot.workspacePath,
       runtimeWorkspaceRoots: [bot.workspacePath, this.#store.sharedRoot],
       approvalPolicy: "never",
@@ -743,8 +776,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!bot.threadId) return;
     const params = {
       threadId: bot.threadId,
-      model: bot.model,
-      effort: bot.reasoningEffort,
+      ...this.#modelSettings(bot),
       cwd: bot.workspacePath,
       runtimeWorkspaceRoots: [bot.workspacePath, this.#store.sharedRoot],
       approvalPolicy: "never",
@@ -1064,8 +1096,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         "turn/start",
         {
           threadId,
-          model: bot.model,
-          effort: bot.reasoningEffort,
+          ...this.#modelSettings(bot),
           clientUserMessageId: delivery.id,
           input,
           cwd: bot.workspacePath,
@@ -1100,46 +1131,63 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   async #refreshModelCatalog(): Promise<void> {
-    const discovered: AgentModelOption[] = [];
+    const discovered = new Map<string, AgentModelOption>();
+    // Offline legacy entries remain disabled by provider state; connected providers use only discovery.
+    for (const legacy of FALLBACK_MODELS) {
+      if (!this.#clients.has(providerForModel(legacy.id))) discovered.set(legacy.id, legacy);
+    }
     for (const client of this.#clients.values()) {
       try {
-        const response = await client.request<ModelListResponse>(
-          "model/list",
-          { limit: 100, includeHidden: false },
-          5_000,
-        );
-        const serverModels = new Map(
-          response.data
-            .filter((item) => !item.hidden && typeof item.model === "string")
-            .map((item) => [item.model as string, item]),
-        );
-        for (const fallback of FALLBACK_MODELS) {
-          if (providerForModel(fallback.id) !== client.provider || !serverModels.has(fallback.id)) {
-            continue;
+        let cursor: string | undefined;
+        const cursors = new Set<string>();
+        for (let page = 0; page < 10; page += 1) {
+          const response = await client.request<ModelListResponse>(
+            "model/list",
+            {
+              limit: 100,
+              includeHidden: false,
+              ...(cursor ? { cursor } : {}),
+            },
+            5_000,
+          );
+          if (!Array.isArray(response.data))
+            throw new Error("Provider returned an invalid model catalog.");
+          for (const server of response.data) {
+            if (
+              server.hidden ||
+              !isAgentModel(server.model) ||
+              providerForModel(server.model) !== client.provider
+            )
+              continue;
+            const efforts = (server.supportedReasoningEfforts ?? [])
+              .map((item) => item.reasoningEffort)
+              .filter(isReasoningEffort);
+            const fallback = FALLBACK_MODELS.find((item) => item.id === server.model);
+            const previous = discovered.get(server.model);
+            discovered.set(server.model, {
+              id: server.model,
+              name: cleanModelName(server.displayName, fallback?.name ?? server.model),
+              description: server.description ?? "",
+              isDefault: server.isDefault === true || previous?.isDefault === true,
+              defaultReasoningEffort: isReasoningEffort(server.defaultReasoningEffort)
+                ? server.defaultReasoningEffort
+                : (efforts[0] ?? "medium"),
+              supportedReasoningEfforts: efforts,
+            });
           }
-          const server = serverModels.get(fallback.id);
-          const efforts = (server?.supportedReasoningEfforts ?? [])
-            .map((item) => item.reasoningEffort)
-            .filter(isReasoningEffort);
-          discovered.push({
-            ...fallback,
-            name: cleanModelName(server?.displayName, fallback.name),
-            defaultReasoningEffort: isReasoningEffort(server?.defaultReasoningEffort)
-              ? server.defaultReasoningEffort
-              : fallback.defaultReasoningEffort,
-            supportedReasoningEfforts: efforts.length
-              ? efforts
-              : fallback.supportedReasoningEfforts,
-          });
+          const next = response.nextCursor;
+          if (!next) break;
+          if (cursors.has(next))
+            throw new Error("Provider returned a repeated model catalog cursor.");
+          cursors.add(next);
+          cursor = next;
+          if (page === 9) throw new Error("Provider model catalog exceeded the page limit.");
         }
-      } catch {
-        discovered.push(
-          ...FALLBACK_MODELS.filter((model) => providerForModel(model.id) === client.provider),
-        );
+      } catch (error) {
+        this.#emitError("model_catalog_failed", error);
       }
     }
-    const discoveredById = new Map(discovered.map((model) => [model.id, model]));
-    this.#models = FALLBACK_MODELS.map((fallback) => discoveredById.get(fallback.id) ?? fallback);
+    this.#models = [...discovered.values()];
   }
 
   async #reconcileUnresolvedDeliveries(): Promise<void> {

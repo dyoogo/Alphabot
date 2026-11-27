@@ -1,0 +1,19 @@
+extends: ./electron-builder.yml
+appId: com.alphastudio.ai.preview
+productName: Alpha Studio AI
+executableName: AlphaStudioAI
+artifactName: AlphaStudioAI-Preview-${version}-${arch}.${ext}
+publish: null
+directories:
+  output: dist/alpha-preview
+extraMetadata:
+  name: alpha-studio-ai
+  productName: Alpha Studio AI
+  description: Alpha Studio AI Development Center - development preview
+electronDist: node_modules/electron/dist
+files:
+  - out/**/*
+  - package.json
+  - LICENSE
+  - NOTICE
+  - THIRD_PARTY_NOTICES.md

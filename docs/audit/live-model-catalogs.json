@@ -1,0 +1,636 @@
+{
+  "checkedAt": "2026-11-27T01:04:38.345Z",
+  "scope": "Explicitly authorized authenticated model catalogs only; no prompts, turns, tools or inference requests",
+  "providers": [
+    {
+      "provider": "codex",
+      "status": "PASSED",
+      "version": "0.171.0",
+      "authenticated": true,
+      "authType": "chatgpt",
+      "models": [
+        {
+          "id": "gpt-6.2-sol",
+          "name": "GPT-6.2-Sol",
+          "isDefault": true,
+          "defaultReasoningEffort": "low",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            },
+            {
+              "reasoningEffort": "ultra",
+              "description": "Maximum reasoning with automatic task delegation"
+            }
+          ]
+        },
+        {
+          "id": "gpt-6.2-astra",
+          "name": "GPT-6.2-Astra",
+          "isDefault": false,
+          "defaultReasoningEffort": "low",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            },
+            {
+              "reasoningEffort": "ultra",
+              "description": "Maximum reasoning with automatic task delegation"
+            }
+          ]
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "name": "GPT-6.1 Terra",
+          "isDefault": false,
+          "defaultReasoningEffort": "low",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            },
+            {
+              "reasoningEffort": "ultra",
+              "description": "Maximum reasoning with automatic task delegation"
+            }
+          ]
+        },
+        {
+          "id": "gpt-6.1-sol",
+          "name": "GPT-6.1-Sol",
+          "isDefault": false,
+          "defaultReasoningEffort": "low",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            },
+            {
+              "reasoningEffort": "ultra",
+              "description": "Maximum reasoning with automatic task delegation"
+            }
+          ]
+        },
+        {
+          "id": "gpt-6-astra",
+          "name": "GPT-6-Astra",
+          "isDefault": false,
+          "defaultReasoningEffort": "low",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            },
+            {
+              "reasoningEffort": "ultra",
+              "description": "Maximum reasoning with automatic task delegation"
+            }
+          ]
+        },
+        {
+          "id": "gpt-6-sol",
+          "name": "GPT-6-Sol",
+          "isDefault": false,
+          "defaultReasoningEffort": "medium",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            },
+            {
+              "reasoningEffort": "ultra",
+              "description": "Maximum reasoning with automatic task delegation"
+            }
+          ]
+        },
+        {
+          "id": "gpt-6-luna",
+          "name": "GPT-6-Luna",
+          "isDefault": false,
+          "defaultReasoningEffort": "medium",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            }
+          ]
+        },
+        {
+          "id": "gpt-5.6-sol",
+          "name": "GPT-5.6-Sol",
+          "isDefault": false,
+          "defaultReasoningEffort": "low",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            },
+            {
+              "reasoningEffort": "ultra",
+              "description": "Maximum reasoning with automatic task delegation"
+            }
+          ]
+        },
+        {
+          "id": "gpt-5.6-terra",
+          "name": "GPT-5.6-Terra",
+          "isDefault": false,
+          "defaultReasoningEffort": "medium",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            },
+            {
+              "reasoningEffort": "ultra",
+              "description": "Maximum reasoning with automatic task delegation"
+            }
+          ]
+        },
+        {
+          "id": "gpt-5.6-luna",
+          "name": "GPT-5.6-Luna",
+          "isDefault": false,
+          "defaultReasoningEffort": "medium",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low",
+              "description": "Fast responses with lighter reasoning"
+            },
+            {
+              "reasoningEffort": "medium",
+              "description": "Balances speed and reasoning depth for everyday tasks"
+            },
+            {
+              "reasoningEffort": "high",
+              "description": "Greater reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "xhigh",
+              "description": "Extra high reasoning depth for complex problems"
+            },
+            {
+              "reasoningEffort": "max",
+              "description": "Maximum reasoning depth for the hardest problems"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "provider": "claude",
+      "status": "PASSED",
+      "version": "2.1.326",
+      "authenticated": true,
+      "authType": "claude",
+      "models": [
+        {
+          "id": "claude-opus-5-5",
+          "name": "Default (recommended)",
+          "isDefault": true,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-opus-5-5",
+          "name": "Opus 5.5",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "name": "Sonnet 5.5",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-fable-5-2",
+          "name": "Fable 5.2",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-haiku-5-5",
+          "name": "Haiku 5.5",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-fable-5-1",
+          "name": "Fable 5.1",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-haiku-4-5-20251001",
+          "name": "Haiku 4.5",
+          "isDefault": false,
+          "defaultReasoningEffort": "medium",
+          "supportedReasoningEfforts": []
+        },
+        {
+          "id": "claude-sonnet-5",
+          "name": "Sonnet 5",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-opus-5",
+          "name": "Opus 5",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-fable-5",
+          "name": "Fable 5",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-opus-4-8",
+          "name": "Opus 4.8",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-opus-4-7",
+          "name": "Opus 4.7",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "xhigh"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-opus-4-6",
+          "name": "Opus 4.6",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        },
+        {
+          "id": "claude-sonnet-4-6",
+          "name": "Sonnet 4.6",
+          "isDefault": false,
+          "defaultReasoningEffort": "high",
+          "supportedReasoningEfforts": [
+            {
+              "reasoningEffort": "low"
+            },
+            {
+              "reasoningEffort": "medium"
+            },
+            {
+              "reasoningEffort": "high"
+            },
+            {
+              "reasoningEffort": "max"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

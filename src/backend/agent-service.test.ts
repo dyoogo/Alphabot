@@ -42,6 +42,7 @@ afterEach(async () => {
   delete process.env.OPENBOT_FAKE_ARCHIVED_THREAD;
   delete process.env.OPENBOT_FAKE_TURN_START_RESPONSE_DELAY;
   delete process.env.OPENBOT_FAKE_WARNING;
+  delete process.env.OPENBOT_FAKE_DYNAMIC_MODELS;
   await rm(root, { recursive: true, force: true });
 });
 
@@ -66,6 +67,112 @@ describe.sequential("AgentService", () => {
         }),
       ]),
     );
+  });
+
+  it("reads saved Claude messages without starting a missing provider", async () => {
+    const { store, mailbox } = stores();
+    service = new AgentService(store, mailbox, fakeBrowser());
+    await service.initialize();
+    await store.getOrCreate("claude-agent");
+    await store.updateBot({ botId: "claude-agent", model: "claude-opus-5" });
+    await store.setThreadId("claude-agent", "saved-claude-thread");
+    await mailbox.enqueue({
+      sender: { kind: "user" },
+      recipientBotIds: ["claude-agent"],
+      text: "Saved offline note",
+    });
+    const ensure = vi.spyOn(service, "ensureProvider");
+    for (let index = 0; index < 3; index += 1) {
+      await expect(service.readConversation("claude-agent")).resolves.toMatchObject({
+        botId: "claude-agent",
+        messages: expect.arrayContaining([expect.objectContaining({ text: "Saved offline note" })]),
+      });
+    }
+    expect(ensure).not.toHaveBeenCalled();
+    expect(service.getStatus().providers).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "claude", state: "not-installed" })]),
+    );
+  });
+
+  it("creates persistent Codex and Claude specialists without starting either provider", async () => {
+    const { store, mailbox } = stores();
+    await store.initialize();
+    await mailbox.initialize();
+    service = new AgentService(store, mailbox, fakeBrowser(), null, 30_000, "claude");
+    const ensure = vi.spyOn(service, "ensureProvider");
+    const [developer, reviewer] = await Promise.all([
+      service.createBot({
+        name: "Developer",
+        role: "Development",
+        description: "Implement authorized changes",
+        provider: "codex",
+      }),
+      service.createBot({
+        name: "Reviewer",
+        role: "Review",
+        description: "Review the developer changes",
+        provider: "claude",
+      }),
+    ]);
+    expect(developer).toMatchObject({
+      model: "gpt-5.6-luna",
+      name: "Developer",
+      profileConfigured: true,
+      threadId: null,
+    });
+    expect(reviewer).toMatchObject({
+      model: "claude-opus-5",
+      name: "Reviewer",
+      profileConfigured: true,
+      threadId: null,
+    });
+    expect(developer.id).not.toBe(reviewer.id);
+    expect(developer.workspacePath).not.toBe(reviewer.workspacePath);
+    await expect(service.createBot()).resolves.toMatchObject({ model: "claude-opus-5" });
+    expect(ensure).not.toHaveBeenCalled();
+    expect(service.getStatus().phase).not.toBe("ready");
+    const restored = new BotStore(join(root, "user-data"), join(root, "home"));
+    await restored.initialize();
+    expect(restored.list()).toEqual(expect.arrayContaining([developer, reviewer]));
+  });
+
+  it("rejects mismatched provider models and invalid profiles before creating an agent", async () => {
+    const { store, mailbox } = stores();
+    await store.initialize();
+    await mailbox.initialize();
+    service = new AgentService(store, mailbox, fakeBrowser());
+    await expect(service.createBot({ provider: "codex", model: "claude-opus-5" })).rejects.toThrow(
+      "does not belong",
+    );
+    await expect(service.createBot({ provider: "claude", name: "   " })).rejects.toThrow(
+      "Agent name is required",
+    );
+    expect(service.listBots()).toEqual([]);
+  });
+
+  it("keeps newly discovered paginated models and persists their exact IDs", async () => {
+    process.env.OPENBOT_FAKE_DYNAMIC_MODELS = "1";
+    const { store, mailbox } = stores();
+    service = new AgentService(store, mailbox, fakeBrowser());
+    await service.initialize();
+    const models = service.listModels().filter((model) => !model.id.startsWith("claude"));
+    expect(models.map((model) => model.id)).toEqual([
+      "codex-test-model-next",
+      "codex-test-model-second",
+    ]);
+    expect(models[0]).toMatchObject({ name: "Next test model", isDefault: true });
+    expect(models[0].supportedReasoningEfforts).toContain("ultra");
+    const bot = await service.createBot({ name: "Dynamic developer", provider: "codex" });
+    expect(bot.model).toBe("codex-test-model-next");
+    await service.sendMessage({ botId: bot.id, text: "Offline fixture task" });
+    await waitFor(async () =>
+      (await protocolMessages()).some((message) => message.method === "turn/start"),
+    );
+    const start = (await protocolMessages()).find((message) => message.method === "turn/start");
+    expect(start?.params).toMatchObject({ model: "codex-test-model-next" });
+    const restored = new BotStore(join(root, "user-data"), join(root, "home"));
+    await restored.initialize();
+    expect(restored.list().find((item) => item.id === bot.id)?.model).toBe("codex-test-model-next");
   });
 
   it("creates independent full-access threads with browser and OpenBot tools", async () => {
@@ -177,7 +284,7 @@ describe.sequential("AgentService", () => {
     await store.setThreadId("chief", "thread-codex");
 
     await expect(service.updateBot({ botId: "chief", model: "claude-sonnet-5" })).rejects.toThrow(
-      "Claude CLI was not found",
+      "Claude Code CLI was not found",
     );
     expect(service.listBots().find((bot) => bot.id === "chief")).toMatchObject({
       model: "gpt-5.6-luna",
@@ -751,7 +858,14 @@ process.stdin.on("data", (chunk) => {
       if (message.method === "initialize") write({ id: message.id, result: {} });
       if (message.method === "account/read") write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
       if (message.method === "account/rateLimits/read") write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: 1786563600 }, secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: 1787040000 } }, rateLimitsByLimitId: null } });
-      if (message.method === "model/list") write({ id: message.id, result: { data: [
+      if (message.method === "model/list" && process.env.OPENBOT_FAKE_DYNAMIC_MODELS === "1") {
+        write({ id: message.id, result: message.params.cursor ? { data: [
+          { model: "codex-test-model-second", displayName: "Second test model", supportedReasoningEfforts: [{ reasoningEffort: "medium" }] },
+          { model: "codex-test-hidden", hidden: true },
+        ], nextCursor: null } : { data: [
+          { model: "codex-test-model-next", displayName: "Next test model", isDefault: true, defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "ultra" }] },
+        ], nextCursor: "second-page" } });
+      } else if (message.method === "model/list") write({ id: message.id, result: { data: [
         { model: "gpt-5.6-luna", displayName: "GPT-5.6 Luna", defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }] },
         { model: "gpt-5.6-terra", displayName: "GPT-5.6 Terra", defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }] },
         { model: "gpt-5.6-sol", displayName: "GPT-5.6 Sol", defaultReasoningEffort: "high", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }, { reasoningEffort: "xhigh" }] }

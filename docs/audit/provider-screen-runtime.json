@@ -1,0 +1,94 @@
+{
+  "status": "PASSED",
+  "scope": "Saved Claude agent with unavailable CLI: no history reconnect loop or repeated load errors; provider paths deliberately point to nonexistent fixture executables; no provider authentication or inference exercised",
+  "state": {
+    "title": "Alpha Studio AI",
+    "text": "Search chats\nClaude test agent\nnow\nNo messages yet\nAS\nAlpha Studio AI\nVersion 43.4.0 · win32\nClaude test agent\nClaude Opus 5\nAgent CLI setup required\n\nCodex CLI was not found. Install Codex, run `codex login`, then restart OpenBot. Claude Code CLI was not found. This integration requires the CLI, even if Claude Desktop is installed. Install Claude Code, run `claude auth login`, then restart Alpha Studio AI.\n\nSetup guide\nComplete agent CLI setup to start\n↑",
+    "setup": {
+      "completed": true,
+      "preferredProvider": "claude"
+    },
+    "appInfo": {
+      "name": "Alpha Studio AI",
+      "version": "43.4.0",
+      "platform": "win32"
+    },
+    "bots": [
+      {
+        "id": "fixture-claude",
+        "name": "Claude test agent",
+        "role": "Offline provider regression",
+        "description": "Synthetic test data only",
+        "notifications": false,
+        "model": "claude-opus-5",
+        "reasoningEffort": "medium",
+        "avatarShape": "blob",
+        "avatarColor": "violet",
+        "threadId": null,
+        "workspacePath": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-provider-screen-RG6WoN\\home\\OpenBot\\Bots\\fixture-claude",
+        "preview": "No messages yet",
+        "updatedAt": null
+      }
+    ],
+    "histories": [
+      {
+        "botId": "fixture-claude",
+        "threadId": null,
+        "activeTurnId": null,
+        "revision": 0,
+        "messages": []
+      },
+      {
+        "botId": "fixture-claude",
+        "threadId": null,
+        "activeTurnId": null,
+        "revision": 0,
+        "messages": []
+      },
+      {
+        "botId": "fixture-claude",
+        "threadId": null,
+        "activeTurnId": null,
+        "revision": 0,
+        "messages": []
+      }
+    ],
+    "providerStatus": {
+      "phase": "blocked",
+      "cliVersion": null,
+      "auth": {
+        "kind": "unknown"
+      },
+      "providers": [
+        {
+          "id": "codex",
+          "state": "not-installed",
+          "version": null,
+          "message": "Codex CLI was not found. Install Codex, run `codex login`, then restart OpenBot."
+        },
+        {
+          "id": "claude",
+          "state": "not-installed",
+          "version": null,
+          "message": "Claude Code CLI was not found. This integration requires the CLI, even if Claude Desktop is installed. Install Claude Code, run `claude auth login`, then restart Alpha Studio AI."
+        }
+      ],
+      "capabilities": {
+        "chat": "unavailable",
+        "browser": "ready",
+        "computerUse": "unavailable"
+      },
+      "message": "Codex CLI was not found. Install Codex, run `codex login`, then restart OpenBot. Claude Code CLI was not found. This integration requires the CLI, even if Claude Desktop is installed. Install Claude Code, run `claude auth login`, then restart Alpha Studio AI.",
+      "fullAccess": true
+    },
+    "nodeExposed": false
+  },
+  "preferences": {
+    "sandbox": true,
+    "contextIsolation": true,
+    "nodeIntegration": false
+  },
+  "userData": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-provider-screen-RG6WoN\\appData\\OpenBot Dev",
+  "requests": [],
+  "errors": []
+}

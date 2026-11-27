@@ -15,11 +15,14 @@ import type {
   BrowserTab,
   ConversationMessage,
   ConversationSnapshot,
+  CreateBotInput,
   QueueSnapshot,
   UpdateBotInput,
   UpdateStatus,
 } from "../../shared/ipc";
+import { isAgentProviderReady } from "../../shared/ipc";
 import { Conversation } from "./components/Conversation";
+import { CreateAgentDialog } from "./components/CreateAgentDialog";
 import { InitialSetup } from "./components/InitialSetup";
 import { PanelResizer, readPanelWidth, savePanelWidth } from "./components/PanelResizer";
 import { Sidebar, type SidebarAgentState } from "./components/Sidebar";
@@ -103,6 +106,7 @@ export function App() {
   });
   const [agentPickerOpen, setAgentPickerOpen] = createSignal(false);
   const [creatingAgent, setCreatingAgent] = createSignal(false);
+  const [agentCreationOpen, setAgentCreationOpen] = createSignal(false);
   const [settingsRequest, setSettingsRequest] = createSignal<{
     botId: string;
     nonce: number;
@@ -162,7 +166,9 @@ export function App() {
       window.openbot
         .getAppInfo()
         .then(setAppInfo)
-        .catch(() => setAppInfo({ name: "OpenBot", version: "unavailable", platform: "darwin" })),
+        .catch(() =>
+          setAppInfo({ name: "Alpha Studio AI", version: "unavailable", platform: "darwin" }),
+        ),
       window.openbot.agent
         .getStatus()
         .then(setAgentStatus)
@@ -191,9 +197,14 @@ export function App() {
       .catch(() => undefined);
   });
 
+  const providerReadyForHistory = createMemo(() => {
+    const bot = activeBot();
+    return bot ? isAgentProviderReady(agentStatus(), bot.model) : false;
+  });
+
   createEffect(() => {
     const botId = activeBotId();
-    agentStatus().phase;
+    providerReadyForHistory();
     if (!botId) return;
     void Promise.all([
       window.openbot.agent.readConversation(botId),
@@ -203,7 +214,12 @@ export function App() {
         setQueues((current) => ({ ...current, [botId]: queue }));
         scheduleConversation(snapshot);
       })
-      .catch((error) => appendUiError(botId, error, "Load failed"));
+      .catch((error) => {
+        batch(() => {
+          setConversationLoaded((current) => ({ ...current, [botId]: true }));
+          appendUiError(botId, error, "Load failed");
+        });
+      });
   });
 
   function handleAgentEvent(event: AgentEvent) {
@@ -346,21 +362,20 @@ export function App() {
     setActiveTurns((current) => ({ ...current, [botId]: snapshot.activeTurnId }));
   }
 
-  async function createAgent() {
+  async function createAgent(input: CreateBotInput) {
     if (creatingAgent()) return;
     setCreatingAgent(true);
     try {
-      const stored = await window.openbot.agent.createBot();
+      const stored = await window.openbot.agent.createBot(input);
       const newAgent = createMutable(toBotProfile(stored));
       setBotList((current) => [newAgent, ...current.filter((item) => item.id !== newAgent.id)]);
       setLiveMessages((current) => ({ ...current, [newAgent.id]: [] }));
       setConversationLoaded((current) => ({ ...current, [newAgent.id]: true }));
       setAgentPickerOpen(false);
       setActiveBotId(newAgent.id);
-      setOnboardingRequest({ botId: newAgent.id, nonce: Date.now() });
-    } catch (error) {
-      setAgentPickerOpen(false);
-      if (activeBotId()) appendUiError(activeBotId(), error, "Create failed");
+      setAgentCreationOpen(false);
+      if (!stored.profileConfigured)
+        setOnboardingRequest({ botId: newAgent.id, nonce: Date.now() });
     } finally {
       setCreatingAgent(false);
     }
@@ -558,19 +573,24 @@ export function App() {
 
   function appendUiError(botId: string, error: unknown, status: string) {
     const body = error instanceof Error ? error.message : String(error);
-    setUiErrors((current) => ({
-      ...current,
-      [botId]: [
-        ...(current[botId] ?? []),
-        {
-          id: `ui-${Date.now()}-${Math.random()}`,
-          author: "bot",
-          body,
-          time: formatTime(new Date().toISOString()),
-          status,
-        },
-      ],
-    }));
+    setUiErrors((current) => {
+      if (current[botId]?.some((message) => message.body === body && message.status === status)) {
+        return current;
+      }
+      return {
+        ...current,
+        [botId]: [
+          ...(current[botId] ?? []),
+          {
+            id: `ui-${Date.now()}-${Math.random()}`,
+            author: "bot",
+            body,
+            time: formatTime(new Date().toISOString()),
+            status,
+          },
+        ],
+      };
+    });
   }
 
   const activeQueue = createMemo(() => {
@@ -626,7 +646,9 @@ export function App() {
   return (
     <Show
       when={setupLoaded() && appInfo() !== null}
-      fallback={<div class="initial-setup-screen" role="status" aria-label="Loading OpenBot" />}
+      fallback={
+        <div class="initial-setup-screen" role="status" aria-label="Loading Alpha Studio AI" />
+      }
     >
       <Show
         when={setupState()?.completed}
@@ -695,7 +717,7 @@ export function App() {
             settingsRequest={settingsRequest()}
             onboardingRequest={onboardingRequest()}
             onCloseAgentPicker={() => setAgentPickerOpen(false)}
-            onCreateAgent={() => void createAgent()}
+            onCreateAgent={() => setAgentCreationOpen(true)}
             onSelectAgent={selectBot}
             onUpdateBot={updateBot}
             onSendMessage={sendMessage}
@@ -709,6 +731,15 @@ export function App() {
             onOpenAgentSetup={() => window.openbot.openExternal("agent-setup")}
             onStop={stopActiveTurn}
           />
+          <Show when={agentCreationOpen()}>
+            <CreateAgentDialog
+              defaultProvider={setupState()?.preferredProvider ?? "codex"}
+              status={agentStatus()}
+              busy={creatingAgent()}
+              onCreate={createAgent}
+              onClose={() => setAgentCreationOpen(false)}
+            />
+          </Show>
           <Show when={permissionsOpen()}>
             <InitialSetup
               reviewing
@@ -731,6 +762,7 @@ function toBotProfile(stored: BotSummary): BotProfile {
     name: stored.name,
     role: stored.role,
     description: stored.description,
+    profileConfigured: stored.profileConfigured,
     notifications: stored.notifications,
     model: stored.model,
     reasoningEffort: stored.reasoningEffort,

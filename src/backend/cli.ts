@@ -94,7 +94,7 @@ export async function resolveClaudeCli(): Promise<ClaudeCliInfo> {
   }
 
   throw new CodexCliError(
-    "Claude CLI was not found. Install Claude Code, run `claude auth login`, then restart OpenBot.",
+    "Claude Code CLI was not found. This integration requires the CLI, even if Claude Desktop is installed. Install Claude Code, run `claude auth login`, then restart Alpha Studio AI.",
     "missing",
   );
 }

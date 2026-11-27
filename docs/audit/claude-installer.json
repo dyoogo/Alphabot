@@ -1,0 +1,7 @@
+{
+  "url": "https://claude.ai/install.ps1",
+  "sha256": "CD17C6B555F761D60373659824BF805E1510538226E4C7028E19D7494937A333",
+  "target": "stable",
+  "authorization": "User explicitly approved installing Claude Code CLI in the Windows profile",
+  "authentication": "Not performed"
+}

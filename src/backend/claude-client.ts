@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import {
   type CanUseTool,
@@ -114,7 +115,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       case "account/rateLimits/read":
         return { rateLimits: null, rateLimitsByLimitId: null } as T;
       case "model/list":
-        return { data: CLAUDE_MODELS } as T;
+        return (await this.#readModels()) as T;
       case "plugin/list":
         return { marketplaces: [] } as T;
       case "thread/start": {
@@ -164,12 +165,60 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     pending.reject(new Error(error.message));
   }
 
+  async #readModels(): Promise<unknown> {
+    const input = new AsyncMessageQueue();
+    const discovery = this.#createQuery({
+      prompt: input,
+      options: {
+        cwd: tmpdir(),
+        pathToClaudeCodeExecutable: this.#cli.executable,
+        tools: [],
+        mcpServers: {},
+        plugins: [],
+        settingSources: [],
+        persistSession: false,
+        permissionMode: "default",
+        canUseTool: async () => ({
+          behavior: "deny",
+          message: "Model discovery cannot execute tools.",
+        }),
+      },
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const models = await Promise.race([
+        discovery.supportedModels(),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => reject(new Error("Claude model discovery timed out.")), 4_000);
+        }),
+      ]);
+      return {
+        data: models.map((model) => {
+          const id = model.resolvedModel || model.value;
+          const efforts = model.supportedEffortLevels ?? [];
+          return {
+            model: id.startsWith("claude-") ? id : `claude:${id}`,
+            displayName: model.displayName,
+            description: model.description,
+            isDefault: model.value === "default",
+            defaultReasoningEffort: efforts.includes("high") ? "high" : (efforts[0] ?? "medium"),
+            supportedReasoningEfforts: efforts.map((reasoningEffort) => ({ reasoningEffort })),
+          };
+        }),
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
+      input.close();
+      discovery.close();
+    }
+  }
+
   async #readAccount(): Promise<unknown> {
     try {
       const { stdout } = await execFileAsync(this.#cli.executable, ["auth", "status", "--json"], {
         timeout: 5_000,
         maxBuffer: 64 * 1024,
-        shell: process.platform === "win32",
+        shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(this.#cli.executable),
       });
       const status: unknown = JSON.parse(stdout);
       if (!isRecord(status) || status.loggedIn !== true) {
@@ -589,33 +638,6 @@ class AsyncMessageQueue implements AsyncIterable<SDKUserMessage> {
   }
 }
 
-const CLAUDE_MODELS = [
-  {
-    model: "claude-fable-5",
-    displayName: "Claude Fable 5",
-    defaultReasoningEffort: "high",
-    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"].map((reasoningEffort) => ({
-      reasoningEffort,
-    })),
-  },
-  {
-    model: "claude-opus-5",
-    displayName: "Claude Opus 5",
-    defaultReasoningEffort: "high",
-    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"].map((reasoningEffort) => ({
-      reasoningEffort,
-    })),
-  },
-  {
-    model: "claude-sonnet-5",
-    displayName: "Claude Sonnet 5",
-    defaultReasoningEffort: "high",
-    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"].map((reasoningEffort) => ({
-      reasoningEffort,
-    })),
-  },
-];
-
 function readThreadConfig(params: unknown): ThreadConfig {
   const roots =
     isRecord(params) && Array.isArray(params.runtimeWorkspaceRoots)
@@ -670,7 +692,8 @@ function dynamicContent(value: unknown): CallToolResult["content"] {
 }
 
 function normalizeClaudeModel(model: string): string {
-  return model.startsWith("claude-") ? model : "claude-opus-5";
+  if (model.startsWith("claude:")) return model.slice("claude:".length);
+  return model;
 }
 
 function normalizeClaudeEffort(effort: string): "low" | "medium" | "high" | "xhigh" | "max" {

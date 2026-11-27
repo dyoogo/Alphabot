@@ -1,5 +1,7 @@
 # Alpha Studio AI
 
+Current preview: per-agent Codex/Claude creation with editable specialist templates, independent persisted profiles/workspaces and dynamically discovered model catalogs. Use plus → Create new agent → choose a template and provider → Criar agente. Both official authenticated catalogs were queried with explicit user authorization; Opus 5.5 and Codex 6/6.1/6.2 are no longer filtered out by the app. Latest full check: 145 tests passed, typechecks/lint/browser/build passed. Updated desktop shortcut points to the newest locally verified unsigned preview. No inference or real two-agent conversation was executed during this validation. Historical baseline sections below describe earlier checkpoints; see ALPHA_PROGRESS.md for the latest status.
+
 Intelligent Development Center — Alpha Studio's local desktop development workspace, based exclusively on OpenBot v0.1.11 (Apache-2.0).
 
 Development status: Phase 0 audited; original desktop first-launch and browser smoke verified. Windows/Node 26 test portability and shutdown persistence fixes are implemented. The original SolidJS UI is preserved; Alpha rebranding, project management, Director, privacy enforcement and additional provider adapters are not yet implemented. This is not a production-ready Alpha release.

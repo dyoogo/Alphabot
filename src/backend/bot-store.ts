@@ -9,6 +9,7 @@ import {
   type BotAvatarColor,
   type BotAvatarShape,
   type BotSummary,
+  type CreateBotInput,
   isAgentModel,
   isAvatarColor,
   isAvatarShape,
@@ -72,8 +73,22 @@ export class BotStore {
     return this.#state.bots.map((bot) => ({ ...bot }));
   }
 
-  async createBot(): Promise<BotSummary> {
-    const record = this.#createRecord(`bot-${randomUUID()}`, "New agent", "New teammate");
+  async createBot(input: Omit<CreateBotInput, "provider"> = {}): Promise<BotSummary> {
+    const record = this.#createRecord(
+      `bot-${randomUUID()}`,
+      input.name === undefined ? "New agent" : requiredText(input.name, "Agent name", 80),
+      input.role?.trim().slice(0, 120) ?? "New teammate",
+      input.description?.trim().slice(0, 2_000) ?? "",
+    );
+    record.profileConfigured = Boolean(input.description?.trim());
+    if (input.model !== undefined) {
+      if (!isAgentModel(input.model)) throw new Error("Invalid agent model.");
+      record.model = input.model;
+    }
+    if (input.reasoningEffort !== undefined) {
+      if (!isReasoningEffort(input.reasoningEffort)) throw new Error("Invalid reasoning effort.");
+      record.reasoningEffort = input.reasoningEffort;
+    }
     this.#state.bots.unshift(record);
     await mkdir(record.workspacePath, { recursive: true, mode: 0o700 });
     await this.#persist();
@@ -233,6 +248,7 @@ function isStoredBot(value: unknown): value is StoredBot {
     typeof value.role === "string" &&
     typeof value.description === "string" &&
     typeof value.notifications === "boolean" &&
+    (value.profileConfigured === undefined || typeof value.profileConfigured === "boolean") &&
     isAgentModel(value.model) &&
     isReasoningEffort(value.reasoningEffort) &&
     (typeof value.threadId === "string" || value.threadId === null) &&

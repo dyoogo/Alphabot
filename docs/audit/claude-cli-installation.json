@@ -1,0 +1,7 @@
+{
+  "executable": "C:\\Users\\DiogoMoura\\.local\\bin\\claude.exe",
+  "version": "2.1.326 (Claude Code)",
+  "channel": "stable",
+  "authentication": "Not performed",
+  "detection": "Application fallback path verified; no PATH modification required"
+}

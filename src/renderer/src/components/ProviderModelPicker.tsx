@@ -217,6 +217,12 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               role="listbox"
               aria-label={`${providerName(railProvider())} models`}
             >
+              <Show when={railModels().length === 0}>
+                <p class="provider-model-description">
+                  O provedor não retornou um catálogo de modelos. Verifique a conexão e reinicie a
+                  aplicação.
+                </p>
+              </Show>
               <For each={railModels()}>
                 {(model, index) => {
                   const selected = () => props.value === model.id;
@@ -232,7 +238,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                       class="provider-model-option"
                       classList={{ "provider-model-option-selected": selected() }}
                       aria-label={`${displayModelName(model.name, model.id)}${
-                        model.id === DEFAULT_MODELS[railProvider()] ? ", default" : ""
+                        (model.isDefault ?? model.id === DEFAULT_MODELS[railProvider()])
+                          ? ", default"
+                          : ""
                       }`}
                       aria-selected={selected()}
                       disabled={!railAvailable()}
@@ -256,10 +264,11 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                     >
                       <span class="provider-model-option-name">
                         <span>{displayModelName(model.name, model.id)}</span>
-                        <Show when={model.id === DEFAULT_MODELS[railProvider()]}>
+                        <Show when={model.isDefault ?? model.id === DEFAULT_MODELS[railProvider()]}>
                           <small>default</small>
                         </Show>
                       </span>
+                      <small class="provider-model-option-id">{model.id}</small>
                       <Show when={selected()}>
                         <CheckIcon />
                       </Show>
@@ -320,7 +329,12 @@ function providerForModel(model: AgentModelId): AgentProviderId {
 }
 
 function displayModelName(name: string | undefined, fallback: string): string {
-  return name?.replace(/^[\s:–—-]+/, "") || fallback;
+  const label = name?.replace(/^[\s:–—-]+/, "") || fallback;
+  const version = /^claude-[a-z]+-(\d+)(?:-(\d+))?$/.exec(fallback);
+  if (version && /^(opus|sonnet|haiku|fable)$/i.test(label)) {
+    return `${label} ${version[1]}${version[2] ? `.${version[2]}` : ""}`;
+  }
+  return label;
 }
 
 function ProviderMark(props: { provider: AgentProviderId; large?: boolean }) {

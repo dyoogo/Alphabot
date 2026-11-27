@@ -14,7 +14,15 @@ if (process.platform !== "win32") {
 const requireUpdateMetadata = process.argv.includes("--require-update-metadata");
 const appPathArgument = process.argv.slice(2).find((argument) => !argument.startsWith("--"));
 const appPath = resolve(appPathArgument ?? "dist/win-unpacked");
-const executablePath = resolve(appPath, "OpenBot.exe");
+const productName =
+  process.argv.find((arg) => arg.startsWith("--product-name="))?.slice("--product-name=".length) ??
+  "OpenBot";
+const executableName =
+  process.argv
+    .find((arg) => arg.startsWith("--executable-name="))
+    ?.slice("--executable-name=".length) ?? "OpenBot";
+if (!/^[a-zA-Z0-9_-]+$/.test(executableName)) throw new Error("Invalid executable name");
+const executablePath = resolve(appPath, `${executableName}.exe`);
 const resourcesPath = resolve(appPath, "resources");
 
 await Promise.all([
@@ -50,8 +58,8 @@ const versionInfo = JSON.parse(
       "[pscustomobject]@{ ProductName = $value.ProductName; FileDescription = $value.FileDescription; ProductVersion = $value.ProductVersion } | ConvertTo-Json -Compress",
   ]),
 ) as Record<string, unknown>;
-expectEqual(versionInfo.ProductName, "OpenBot", "product name");
-expectEqual(versionInfo.FileDescription, "OpenBot", "file description");
+expectEqual(versionInfo.ProductName, productName, "product name");
+expectEqual(versionInfo.FileDescription, productName, "file description");
 if (!String(versionInfo.ProductVersion).startsWith(packageJson.version)) {
   throw new Error(
     `Unexpected product version: ${String(versionInfo.ProductVersion)} (expected ${packageJson.version})`,
@@ -90,7 +98,7 @@ await verifyLaunch(executablePath);
 
 console.log(`Verified ${appPath}`);
 console.log(
-  `OpenBot ${packageJson.version} · Windows x64 · metadata · licenses · ASAR integrity · hardened fuses · launch`,
+  `${productName} ${packageJson.version} · Windows x64 · metadata · licenses · ASAR integrity · hardened fuses · launch`,
 );
 
 function expectEqual(actual: unknown, expected: unknown, label: string): void {
@@ -112,6 +120,10 @@ async function verifyLaunch(executable: string): Promise<void> {
   const child = spawn(executable, [`--user-data-dir=${userDataPath}`], {
     env: {
       ...process.env,
+      USERPROFILE: join(userDataPath, "home"),
+      APPDATA: join(userDataPath, "appData"),
+      CODEX_HOME: join(userDataPath, ".codex"),
+      CLAUDE_CONFIG_DIR: join(userDataPath, ".claude"),
       OPENBOT_CODEX_PATH: join(userDataPath, "missing-codex.exe"),
       OPENBOT_CLAUDE_PATH: join(userDataPath, "missing-claude.exe"),
     },
@@ -165,6 +177,10 @@ async function verifySecondInstanceExits(executable: string, userDataPath: strin
   const second = spawn(executable, [`--user-data-dir=${userDataPath}`], {
     env: {
       ...process.env,
+      USERPROFILE: join(userDataPath, "home"),
+      APPDATA: join(userDataPath, "appData"),
+      CODEX_HOME: join(userDataPath, ".codex"),
+      CLAUDE_CONFIG_DIR: join(userDataPath, ".claude"),
       OPENBOT_CODEX_PATH: join(userDataPath, "missing-codex.exe"),
       OPENBOT_CLAUDE_PATH: join(userDataPath, "missing-claude.exe"),
     },

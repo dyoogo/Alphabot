@@ -205,9 +205,9 @@ export function Sidebar(props: SidebarProps) {
     const auth = props.agentStatus.auth;
     return auth.kind === "chatgpt" || auth.kind === "claude" ? auth.email : null;
   });
-  const accountName = createMemo(() => accountEmail() ?? "OpenBot");
+  const accountName = createMemo(() => accountEmail() ?? props.appInfo?.name ?? "Alpha Studio AI");
   const accountInitials = createMemo(() => {
-    const localPart = accountEmail()?.split("@")[0] ?? "OpenBot";
+    const localPart = accountEmail()?.split("@")[0] ?? props.appInfo?.name ?? "Alpha Studio AI";
     const parts = localPart.split(/[._\-\s]+/).filter(Boolean);
     return (
       parts.length > 1 ? `${parts[0]?.[0]}${parts[1]?.[0]}` : localPart.slice(0, 2)

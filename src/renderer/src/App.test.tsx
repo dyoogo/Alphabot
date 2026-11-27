@@ -588,6 +588,47 @@ describe("OpenBot connected desktop shell", () => {
     expect(window.openbot.browser.open).not.toHaveBeenCalled();
   });
 
+  it("does not reload unavailable history on repeated provider status changes", async () => {
+    const status = {
+      phase: "blocked",
+      cliVersion: null,
+      auth: { kind: "unknown" },
+      capabilities: { chat: "unavailable", browser: "ready", computerUse: "unavailable" },
+      message: "Claude Code CLI is not installed",
+      fullAccess: true,
+    } as const;
+    vi.mocked(window.openbot.agent.getStatus).mockResolvedValue(status);
+    vi.mocked(window.openbot.agent.readConversation).mockRejectedValue(
+      new Error("Unavailable provider history"),
+    );
+    render(() => <App />);
+    await screen.findByText("Unavailable provider history");
+    const reads = vi.mocked(window.openbot.agent.readConversation).mock.calls.length;
+    for (let index = 0; index < 5; index += 1) {
+      emitAgentEvent?.({
+        type: "status",
+        status: { ...status, phase: index % 2 ? "blocked" : "starting" },
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(window.openbot.agent.readConversation).toHaveBeenCalledTimes(reads);
+    expect(screen.getAllByText("Unavailable provider history")).toHaveLength(1);
+  });
+
+  it("shows identical provider error events only once per conversation", async () => {
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    for (let index = 0; index < 3; index += 1) {
+      emitAgentEvent?.({
+        type: "error",
+        code: "provider_missing",
+        botId: "chief",
+        message: "Claude Code CLI is not installed",
+      });
+    }
+    expect(await screen.findAllByText("Claude Code CLI is not installed")).toHaveLength(1);
+  });
+
   it("refreshes stored history when Codex becomes ready after the window opens", async () => {
     vi.mocked(window.openbot.agent.getStatus).mockResolvedValue({
       phase: "starting",
@@ -655,6 +696,7 @@ describe("OpenBot connected desktop shell", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "New agent" }));
     await fireEvent.click(screen.getByRole("option", { name: "Create new agent" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Criar agente" }));
 
     expect(await screen.findByRole("heading", { name: "New agent" })).toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "Agent settings" })).not.toBeInTheDocument();
@@ -662,6 +704,83 @@ describe("OpenBot connected desktop shell", () => {
       await screen.findByRole("listbox", { name: "What do you want me helping with most?" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Message New agent")).toHaveAttribute("contenteditable", "true");
+  });
+
+  it("creates a Codex developer and Claude reviewer with independent editable profiles", async () => {
+    let created = 0;
+    vi.mocked(window.openbot.agent.createBot).mockImplementation(async (input) => ({
+      ...BOTS[0],
+      id: `created-${++created}`,
+      name: input?.name ?? "New agent",
+      role: input?.role ?? "",
+      description: input?.description ?? "",
+      profileConfigured: Boolean(input?.description),
+      threadId: null,
+      model: input?.provider === "claude" ? "claude-opus-5" : "gpt-5.6-luna",
+    }));
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    for (const selection of [
+      { template: "developer", provider: "codex", name: "Alpha Developer" },
+      { template: "reviewer", provider: "claude", name: "Alpha Reviewer" },
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: "New agent" }));
+      fireEvent.click(screen.getByRole("option", { name: "Create new agent" }));
+      const dialog = await screen.findByRole("dialog", { name: "Criar agente" });
+      fireEvent.change(within(dialog).getByLabelText("Template"), {
+        target: { value: selection.template },
+      });
+      fireEvent.change(within(dialog).getByLabelText("Provedor"), {
+        target: { value: selection.provider },
+      });
+      expect(within(dialog).getByLabelText("Nome do agente")).toHaveValue(selection.name);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Criar agente" }));
+      await screen.findByRole("heading", { name: selection.name });
+      expect(screen.queryByRole("dialog", { name: "Criar agente" })).not.toBeInTheDocument();
+    }
+    expect(window.openbot.agent.createBot).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        name: "Alpha Developer",
+        provider: "codex",
+        role: "Desenvolvimento",
+        description: expect.stringContaining("Implemente"),
+      }),
+    );
+    expect(window.openbot.agent.createBot).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        name: "Alpha Reviewer",
+        provider: "claude",
+        role: "Revisão de código",
+        description: expect.stringContaining("Revise"),
+      }),
+    );
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
+    expect(window.openbot.agent.updateBot).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("listbox", { name: "What do you want me helping with most?" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("retains the configured agent form when saving fails", async () => {
+    vi.mocked(window.openbot.agent.createBot).mockRejectedValue(
+      new Error("Profile could not be saved"),
+    );
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
+    fireEvent.click(screen.getByRole("option", { name: "Create new agent" }));
+    const dialog = await screen.findByRole("dialog", { name: "Criar agente" });
+    fireEvent.change(within(dialog).getByLabelText("Template"), { target: { value: "developer" } });
+    fireEvent.change(within(dialog).getByLabelText("Provedor"), { target: { value: "claude" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Criar agente" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Profile could not be saved",
+    );
+    expect(within(dialog).getByLabelText("Nome do agente")).toHaveValue("Alpha Developer");
+    expect(within(dialog).getByLabelText("Provedor")).toHaveValue("claude");
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
   });
 
   it("resizes and persists the left and right side panels", async () => {
@@ -728,6 +847,139 @@ describe("OpenBot connected desktop shell", () => {
     expect(claudeTrigger).toBeEnabled();
     expect(claudeTrigger.querySelector(".provider-model-mark-claude")).toBeInTheDocument();
     expect(claudeTrigger.querySelector(".provider-model-mark-codex")).not.toBeInTheDocument();
+  });
+
+  it("keeps a connected Codex agent usable while a Claude agent requires login", async () => {
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue([
+      { ...BOTS[0], model: "claude-opus-5", profileConfigured: true },
+      { ...BOTS[1], profileConfigured: true },
+    ]);
+    const status = await window.openbot.agent.getStatus();
+    vi.mocked(window.openbot.agent.getStatus).mockResolvedValue({
+      ...status,
+      providers: [
+        { id: "codex", state: "available", version: "0.144.1", message: null },
+        {
+          id: "claude",
+          state: "sign-in-required",
+          version: "2.1.326",
+          message: "Claude needs its own login",
+        },
+      ],
+    });
+    render(() => <App />);
+    await screen.findByText("Claude needs its own login");
+    expect(screen.getByLabelText("Message Chief")).toHaveAttribute("contenteditable", "false");
+    expect(screen.getByRole("button", { name: "Agent model: Claude Opus 5" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: /Sales Outbound/ }));
+    await screen.findByRole("heading", { name: "Sales Outbound" });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Message Sales Outbound")).toHaveAttribute(
+        "contenteditable",
+        "true",
+      ),
+    );
+    expect(screen.queryByText("Claude needs its own login")).not.toBeInTheDocument();
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("refreshes a Claude agent when it connects while Codex was already ready", async () => {
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue([
+      { ...BOTS[0], model: "claude-opus-5", profileConfigured: true },
+    ]);
+    const status = await window.openbot.agent.getStatus();
+    vi.mocked(window.openbot.agent.getStatus).mockResolvedValue({
+      ...status,
+      providers: [
+        { id: "codex", state: "available", version: "0.144.1", message: null },
+        {
+          id: "claude",
+          state: "sign-in-required",
+          version: "2.1.326",
+          message: "Awaiting Claude login",
+        },
+      ],
+    });
+    render(() => <App />);
+    await screen.findByText("Awaiting Claude login");
+    const previousReads = vi.mocked(window.openbot.agent.readConversation).mock.calls.length;
+    vi.mocked(window.openbot.agent.readConversation).mockResolvedValue({
+      botId: "chief",
+      threadId: "claude-thread",
+      activeTurnId: null,
+      revision: 1,
+      messages: [
+        {
+          id: "claude-history",
+          author: "assistant",
+          text: "Claude history recovered independently",
+          createdAt: "2026-11-26T20:00:00Z",
+          status: "completed",
+        },
+      ],
+    });
+    emitAgentEvent?.({
+      type: "status",
+      status: {
+        ...status,
+        providers: [
+          { id: "codex", state: "available", version: "0.144.1", message: null },
+          { id: "claude", state: "available", version: "2.1.326", message: null },
+        ],
+      },
+    });
+    expect(await screen.findByText("Claude history recovered independently")).toBeInTheDocument();
+    expect(window.openbot.agent.readConversation).toHaveBeenCalledTimes(previousReads + 1);
+    expect(screen.getByLabelText("Message Chief")).toHaveAttribute("contenteditable", "true");
+  });
+
+  it("shows and selects newly discovered model IDs without the legacy allowlist", async () => {
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue([
+      { ...BOTS[0], profileConfigured: true },
+    ]);
+    vi.mocked(window.openbot.agent.listModels).mockResolvedValue([
+      {
+        id: "codex-test-model-next",
+        name: "Codex next test model",
+        description: "Synthetic catalog",
+        isDefault: true,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: ["medium"],
+      },
+      {
+        id: "claude-opus-5-5",
+        name: "Opus",
+        description: "Synthetic catalog",
+        isDefault: true,
+        defaultReasoningEffort: "high",
+        supportedReasoningEfforts: ["high"],
+      },
+    ]);
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    fireEvent.click(screen.getByRole("button", { name: /^Agent model:/ }));
+    let picker = screen.getByRole("dialog", { name: "Choose agent model" });
+    expect(within(picker).queryByRole("option", { name: "Luna, default" })).not.toBeInTheDocument();
+    fireEvent.click(within(picker).getByRole("option", { name: "Codex next test model, default" }));
+    await waitFor(() =>
+      expect(window.openbot.agent.updateBot).toHaveBeenLastCalledWith({
+        botId: "chief",
+        model: "codex-test-model-next",
+        reasoningEffort: "medium",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Agent model:/ }));
+    picker = screen.getByRole("dialog", { name: "Choose agent model" });
+    fireEvent.click(within(picker).getByRole("tab", { name: /^Claude:/ }));
+    fireEvent.click(within(picker).getByRole("option", { name: "Opus 5.5, default" }));
+    await waitFor(() =>
+      expect(window.openbot.agent.updateBot).toHaveBeenLastCalledWith({
+        botId: "chief",
+        model: "claude-opus-5-5",
+        reasoningEffort: "high",
+      }),
+    );
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
   });
 
   it("shows unavailable providers without allowing their models", async () => {

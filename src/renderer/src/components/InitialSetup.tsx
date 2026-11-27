@@ -139,7 +139,7 @@ export function InitialSetup(props: InitialSetupProps) {
         aria-describedby="initial-setup-description"
       >
         <header class="initial-setup-header">
-          <p class="initial-setup-eyebrow">OpenBot setup</p>
+          <p class="initial-setup-eyebrow">Alpha Studio AI setup</p>
           <h1 id="initial-setup-title">
             {props.reviewing ? "Providers & permissions" : "Choose your provider"}
           </h1>

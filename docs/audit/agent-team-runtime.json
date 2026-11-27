@@ -1,0 +1,149 @@
+{
+  "status": "PASSED",
+  "scope": "Real renderer form + IPC created Codex Developer and Claude Reviewer with independent workspaces and persisted instructions; provider paths deliberately point to nonexistent fixture executables; no provider authentication or inference exercised",
+  "state": {
+    "title": "Alpha Studio AI",
+    "text": "Search chats\nAlpha Reviewer\nnow\nNo messages yet\nAlpha Developer\nnow\nNo messages yet\nClaude test agent\nnow\nNo messages yet\nAS\nAlpha Studio AI\nVersion 43.4.0 · win32\nTo:\nCreate new agent\nAlpha Reviewer\nAlpha Developer\nClaude test agent\nComplete agent CLI setup to start\n↑\n\nALPHA STUDIO AI\n\nCriar agente\n\nEscolha a especialidade e o provedor deste agente. Cada agente mantém sua própria conversa e workspace.\n\nTemplate\nPersonalizado\nDirector\nArchitect\nDeveloper\nResearcher\nGame Developer\nGraphics Engineer\nQA\nReviewer\nDevOps\nSecurity\nNome do agente\nEspecialidade\nProvedor\nOpenAI Codex\nAnthropic Claude Code\n\nCLI não instalado\n\nInstruções permanentes\n\nVocê pode criar vários agentes com o mesmo provedor. Escolha o modelo nas configurações após conectar. Salvar este perfil não envia mensagens nem inicia uma sessão.\n\nCancelar\nCriar agente",
+    "setup": {
+      "completed": true,
+      "preferredProvider": "claude"
+    },
+    "appInfo": {
+      "name": "Alpha Studio AI",
+      "version": "43.4.0",
+      "platform": "win32"
+    },
+    "bots": [
+      {
+        "id": "bot-f5bd6140-c25c-4bc7-b390-2bc0e2f3c99c",
+        "name": "Alpha Reviewer",
+        "role": "Revisão de código",
+        "description": "Revise as alterações de outro agente, verificando correção, segurança, compatibilidade e regressões. Aponte problemas reproduzíveis com arquivos e evidências; não declare aprovação sem verificar os critérios.",
+        "notifications": true,
+        "model": "claude-opus-5",
+        "reasoningEffort": "high",
+        "threadId": null,
+        "workspacePath": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-team-57xEFN\\home\\OpenBot\\Bots\\bot-f5bd6140-c25c-4bc7-b390-2bc0e2f3c99c",
+        "preview": "No messages yet",
+        "updatedAt": null,
+        "avatarShape": "squircle",
+        "avatarColor": "green",
+        "profileConfigured": true
+      },
+      {
+        "id": "bot-90b982a1-54d9-41fb-b824-728311df5891",
+        "name": "Alpha Developer",
+        "role": "Desenvolvimento",
+        "description": "Implemente funcionalidades e correções no projeto autorizado. Preserve alterações existentes, faça mudanças incrementais e execute verificações relevantes. Informe arquivos alterados, resultados e limitações.",
+        "notifications": true,
+        "model": "gpt-5.6-luna",
+        "reasoningEffort": "medium",
+        "threadId": null,
+        "workspacePath": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-team-57xEFN\\home\\OpenBot\\Bots\\bot-90b982a1-54d9-41fb-b824-728311df5891",
+        "preview": "No messages yet",
+        "updatedAt": null,
+        "avatarShape": "cloud",
+        "avatarColor": "orange",
+        "profileConfigured": true
+      },
+      {
+        "id": "fixture-claude",
+        "name": "Claude test agent",
+        "role": "Offline provider regression",
+        "description": "Synthetic test data only",
+        "notifications": false,
+        "model": "claude-opus-5",
+        "reasoningEffort": "medium",
+        "avatarShape": "blob",
+        "avatarColor": "violet",
+        "threadId": null,
+        "workspacePath": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-team-57xEFN\\home\\OpenBot\\Bots\\fixture-claude",
+        "preview": "No messages yet",
+        "updatedAt": null
+      }
+    ],
+    "histories": [
+      {
+        "botId": "bot-f5bd6140-c25c-4bc7-b390-2bc0e2f3c99c",
+        "threadId": null,
+        "activeTurnId": null,
+        "revision": 0,
+        "messages": []
+      },
+      {
+        "botId": "bot-90b982a1-54d9-41fb-b824-728311df5891",
+        "threadId": null,
+        "activeTurnId": null,
+        "revision": 0,
+        "messages": []
+      }
+    ],
+    "nodeExposed": false,
+    "persistedBots": [
+      {
+        "id": "bot-f5bd6140-c25c-4bc7-b390-2bc0e2f3c99c",
+        "name": "Alpha Reviewer",
+        "role": "Revisão de código",
+        "description": "Revise as alterações de outro agente, verificando correção, segurança, compatibilidade e regressões. Aponte problemas reproduzíveis com arquivos e evidências; não declare aprovação sem verificar os critérios.",
+        "notifications": true,
+        "model": "claude-opus-5",
+        "reasoningEffort": "high",
+        "threadId": null,
+        "workspacePath": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-team-57xEFN\\home\\OpenBot\\Bots\\bot-f5bd6140-c25c-4bc7-b390-2bc0e2f3c99c",
+        "preview": "No messages yet",
+        "updatedAt": null,
+        "avatarShape": "squircle",
+        "avatarColor": "green",
+        "profileConfigured": true
+      },
+      {
+        "id": "bot-90b982a1-54d9-41fb-b824-728311df5891",
+        "name": "Alpha Developer",
+        "role": "Desenvolvimento",
+        "description": "Implemente funcionalidades e correções no projeto autorizado. Preserve alterações existentes, faça mudanças incrementais e execute verificações relevantes. Informe arquivos alterados, resultados e limitações.",
+        "notifications": true,
+        "model": "gpt-5.6-luna",
+        "reasoningEffort": "medium",
+        "threadId": null,
+        "workspacePath": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-team-57xEFN\\home\\OpenBot\\Bots\\bot-90b982a1-54d9-41fb-b824-728311df5891",
+        "preview": "No messages yet",
+        "updatedAt": null,
+        "avatarShape": "cloud",
+        "avatarColor": "orange",
+        "profileConfigured": true
+      },
+      {
+        "id": "fixture-claude",
+        "name": "Claude test agent",
+        "role": "Offline provider regression",
+        "description": "Synthetic test data only",
+        "notifications": false,
+        "model": "claude-opus-5",
+        "reasoningEffort": "medium",
+        "avatarShape": "blob",
+        "avatarColor": "violet",
+        "threadId": null,
+        "workspacePath": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-team-57xEFN\\home\\OpenBot\\Bots\\fixture-claude",
+        "preview": "No messages yet",
+        "updatedAt": null
+      }
+    ],
+    "dialogPaint": {
+      "x": 312,
+      "y": 74.125,
+      "width": 560,
+      "height": 606.75,
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1"
+    }
+  },
+  "preferences": {
+    "sandbox": true,
+    "contextIsolation": true,
+    "nodeIntegration": false
+  },
+  "userData": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-team-57xEFN\\appData\\OpenBot Dev",
+  "requests": [],
+  "errors": []
+}

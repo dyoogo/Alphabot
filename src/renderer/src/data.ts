@@ -39,6 +39,7 @@ export interface BotMessage {
 
 export interface BotProfile {
   id: string;
+  profileConfigured?: boolean;
   name: string;
   role: string;
   description: string;

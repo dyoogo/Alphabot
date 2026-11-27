@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ClaudeAgentClient } from "./claude-client";
 import { writeTestClaude } from "./test-executables";
 
@@ -16,6 +16,66 @@ afterEach(async () => {
 });
 
 describe("ClaudeAgentClient", () => {
+  it("discovers supported models without supplying an inference prompt", async () => {
+    let captured: Parameters<typeof import("@anthropic-ai/claude-agent-sdk").query>[0] | undefined;
+    const supportedModels = vi.fn().mockResolvedValue([
+      {
+        value: "default",
+        resolvedModel: "claude-test-next",
+        displayName: "Claude test next",
+        description: "Synthetic model",
+        supportedEffortLevels: ["medium", "high"],
+      },
+      { value: "sonnet[1m]", displayName: "Alias test", description: "Synthetic alias" },
+    ]);
+    const close = vi.fn();
+    const discovery = { supportedModels, close } as unknown as Query;
+    const client = new ClaudeAgentClient(
+      { executable: "unused-test-cli", version: "0.0.0" },
+      (params) => {
+        captured = params;
+        return discovery;
+      },
+    );
+    client.start();
+    const result = await client.request<{ data: Array<{ model: string; isDefault: boolean }> }>(
+      "model/list",
+      {},
+    );
+    expect(result.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ model: "claude-test-next", isDefault: true }),
+        expect.objectContaining({ model: "claude:sonnet[1m]" }),
+      ]),
+    );
+    expect(captured?.options).toMatchObject({
+      tools: [],
+      settingSources: [],
+      permissionMode: "default",
+      persistSession: false,
+    });
+    const prompt = captured?.prompt as AsyncIterable<SDKUserMessage>;
+    expect(await prompt[Symbol.asyncIterator]().next()).toMatchObject({ done: true });
+    expect(close).toHaveBeenCalledOnce();
+    await client.stop();
+  });
+
+  it("reports model-discovery failure instead of returning a static model list", async () => {
+    const close = vi.fn();
+    const discovery = {
+      supportedModels: vi.fn().mockRejectedValue(new Error("Catalog unavailable")),
+      close,
+    } as unknown as Query;
+    const client = new ClaudeAgentClient(
+      { executable: "unused-test-cli", version: "0.0.0" },
+      () => discovery,
+    );
+    client.start();
+    await expect(client.request("model/list", {})).rejects.toThrow("Catalog unavailable");
+    expect(close).toHaveBeenCalledOnce();
+    await client.stop();
+  });
+
   it("streams a Claude SDK turn through the App Server event contract", async () => {
     root = await mkdtemp(join(tmpdir(), "openbot-claude-client-"));
     const executable = await writeTestClaude(join(root, "claude"));

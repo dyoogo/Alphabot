@@ -153,6 +153,7 @@ export interface AgentStatus {
 
 export interface BotSummary {
   id: string;
+  profileConfigured?: boolean;
   name: string;
   role: string;
   description: string;
@@ -175,13 +176,15 @@ export const AGENT_MODELS = [
   "claude-opus-5",
   "claude-sonnet-5",
 ] as const;
-export type AgentModelId = (typeof AGENT_MODELS)[number];
+// Model IDs are discovered from the provider; AGENT_MODELS only documents legacy saved values.
+export type AgentModelId = string;
 
-export const AGENT_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export const AGENT_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;
 export type AgentReasoningEffort = (typeof AGENT_REASONING_EFFORTS)[number];
 
 export interface AgentModelOption {
   id: AgentModelId;
+  isDefault?: boolean;
   name: string;
   description: string;
   defaultReasoningEffort: AgentReasoningEffort;
@@ -216,11 +219,11 @@ export const BOT_AVATAR_COLORS = [
 export type BotAvatarColor = (typeof BOT_AVATAR_COLORS)[number];
 
 export function isAgentModel(value: unknown): value is AgentModelId {
-  return typeof value === "string" && AGENT_MODELS.includes(value as AgentModelId);
+  return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._:/@+[\]-]{0,199}$/.test(value);
 }
 
 export function isClaudeModel(model: AgentModelId): boolean {
-  return model.startsWith("claude-");
+  return model.startsWith("claude-") || model.startsWith("claude:");
 }
 
 export function isReasoningEffort(value: unknown): value is AgentReasoningEffort {
@@ -507,12 +510,21 @@ export interface BrowserVisibilityInput {
   bounds?: BrowserBounds;
 }
 
+export interface CreateBotInput {
+  name?: string;
+  role?: string;
+  description?: string;
+  provider?: AgentProviderId;
+  model?: AgentModelId;
+  reasoningEffort?: AgentReasoningEffort;
+}
+
 export interface AgentDesktopApi {
   getStatus: () => Promise<AgentStatus>;
   getUsage: () => Promise<AccountUsage>;
   listModels: () => Promise<AgentModelOption[]>;
   listBots: () => Promise<BotSummary[]>;
-  createBot: () => Promise<BotSummary>;
+  createBot: (input?: CreateBotInput) => Promise<BotSummary>;
   updateBot: (input: UpdateBotInput) => Promise<BotSummary>;
   deleteBot: (botId: string) => Promise<void>;
   readConversation: (botId: string) => Promise<ConversationSnapshot>;
@@ -564,4 +576,17 @@ export interface OpenBotDesktopApi {
   browser: BrowserDesktopApi;
   update: UpdateDesktopApi;
   maintenance: MaintenanceDesktopApi;
+}
+
+export function getAgentProviderStatus(
+  status: AgentStatus,
+  model: AgentModelId,
+): AgentProviderStatus | undefined {
+  const provider = isClaudeModel(model) ? "claude" : "codex";
+  return status.providers?.find((candidate) => candidate.id === provider);
+}
+
+export function isAgentProviderReady(status: AgentStatus, model: AgentModelId): boolean {
+  const provider = getAgentProviderStatus(status, model);
+  return provider ? provider.state === "available" : status.phase === "ready";
 }

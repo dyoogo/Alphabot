@@ -16,7 +16,12 @@ import type {
   QueueSnapshot,
   UpdateBotInput,
 } from "../../../shared/ipc";
-import { MESSAGE_REACTIONS, MORE_MESSAGE_REACTIONS } from "../../../shared/ipc";
+import {
+  getAgentProviderStatus,
+  isAgentProviderReady,
+  MESSAGE_REACTIONS,
+  MORE_MESSAGE_REACTIONS,
+} from "../../../shared/ipc";
 import type { BotMessage, BotProfile } from "../data";
 import { AVATAR_COLORS, AVATAR_SHAPES } from "../data";
 import { AgentAvatar } from "./AgentAvatar";
@@ -796,7 +801,13 @@ function ThinkingDisclosure(props: { message: BotMessage }) {
 }
 
 export function Conversation(props: ConversationProps) {
-  const agentReady = () => props.agentStatus.phase === "ready";
+  const selectedProviderStatus = () =>
+    props.bot ? getAgentProviderStatus(props.agentStatus, props.bot.model) : undefined;
+  const agentReady = () =>
+    props.bot ? isAgentProviderReady(props.agentStatus, props.bot.model) : false;
+  const anyProviderReady = () =>
+    props.agentStatus.providers?.some((provider) => provider.state === "available") ??
+    props.agentStatus.phase === "ready";
   const [drafts, setDrafts] = createSignal<Record<string, ComposerDraft>>({});
   const [showAttachments, setShowAttachments] = createSignal(false);
   const [attachmentBusy, setAttachmentBusy] = createSignal(false);
@@ -1175,6 +1186,7 @@ export function Conversation(props: ConversationProps) {
     if (
       !botId ||
       !props.loaded ||
+      props.bot?.profileConfigured ||
       !agentReady() ||
       props.activeTurnId ||
       props.messages.length > 0 ||
@@ -1579,7 +1591,7 @@ export function Conversation(props: ConversationProps) {
                     value={settingsModel()}
                     modelOptions={props.modelOptions}
                     agentStatus={props.agentStatus}
-                    disabled={!agentReady() || agentActivity() === "Working"}
+                    disabled={!anyProviderReady() || agentActivity() === "Working"}
                     disabledReason={
                       agentActivity() === "Working"
                         ? "Wait for the current work to finish before changing models."
@@ -1688,8 +1700,9 @@ export function Conversation(props: ConversationProps) {
                     : "Agent CLI setup required"}
                 </strong>
                 <p>
-                  {props.agentStatus.message ??
-                    "Install and sign in to Codex CLI or Claude CLI, then restart OpenBot."}
+                  {selectedProviderStatus()?.message ??
+                    props.agentStatus.message ??
+                    "Install and sign in to Codex CLI or Claude CLI, then restart Alpha Studio AI."}
                 </p>
               </div>
               <Show
@@ -2369,7 +2382,7 @@ export function Conversation(props: ConversationProps) {
                     value={settingsModel()}
                     agentStatus={props.agentStatus}
                     modelOptions={props.modelOptions}
-                    disabled={!agentReady() || agentActivity() === "Working"}
+                    disabled={!anyProviderReady() || agentActivity() === "Working"}
                     disabledReason={
                       agentActivity() === "Working"
                         ? "Wait for the current work to finish before changing models."

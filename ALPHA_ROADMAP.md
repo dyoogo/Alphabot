@@ -3,8 +3,8 @@
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Authorized tag, license, architecture, inventory, original runtime | AUDITED_WITH_FINDINGS |
-| 1 | Alpha identity, existing UI, external dependency removal, build | NOT_RUN |
-| 2 | Codex/Claude real simultaneous sessions, queues, events | NOT_RUN |
+| 1 | Alpha identity, existing UI, external dependency removal, build | IN_PROGRESS |
+| 2 | Codex/Claude real simultaneous sessions, queues, events | PARTIAL: profiles/catalogs verified; inference collaboration pending |
 | 3 | Projects, workspaces, worktrees, permissions, persistence | NOT_RUN |
 | 4 | Privacy Guard, OS isolation, egress policy, security tests | NOT_RUN |
 | 5 | Director, missions, dependencies, review | NOT_RUN |

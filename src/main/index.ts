@@ -29,6 +29,7 @@ import {
   type BrowserOpenInput,
   type BrowserVisibilityInput,
   type CancelQueuedMessageInput,
+  type CreateBotInput,
   type ExternalDestination,
   type ImportAttachmentsInput,
   type InterruptTurnInput,
@@ -167,7 +168,9 @@ function registerIpcHandlers(
   handleTrusted(IPC_CHANNELS.agentGetUsage, () => service.getUsage());
   handleTrusted(IPC_CHANNELS.agentListModels, () => service.listModels());
   handleTrusted(IPC_CHANNELS.agentListBots, () => service.listBots());
-  handleTrusted(IPC_CHANNELS.agentCreateBot, () => service.createBot());
+  handleTrusted(IPC_CHANNELS.agentCreateBot, (input: unknown) =>
+    service.createBot(parseCreateBot(input)),
+  );
   handleTrusted(IPC_CHANNELS.agentUpdateBot, (input: unknown) =>
     service.updateBot(parseUpdateBot(input)),
   );
@@ -254,7 +257,7 @@ function createWindow(): BrowserWindow {
     minHeight: 640,
     show: false,
     backgroundColor: "#0b0d0e",
-    title: "OpenBot",
+    title: app.getName(),
     ...(process.platform === "darwin"
       ? { titleBarStyle: "hidden" as const, trafficLightPosition: { x: 13, y: 14 } }
       : {}),
@@ -544,6 +547,31 @@ function parseMessageReaction(value: unknown) {
     messageId: requireString(value.messageId, "messageId"),
     emoji,
   };
+}
+
+function parseCreateBot(value: unknown): CreateBotInput {
+  if (value === undefined) return {};
+  if (!isObject(value)) throw new Error("Invalid agent creation request.");
+  const result: CreateBotInput = {};
+  for (const field of ["name", "role", "description"] as const) {
+    if (value[field] !== undefined && typeof value[field] !== "string")
+      throw new Error(`Invalid ${field}.`);
+    if (typeof value[field] === "string") result[field] = value[field];
+  }
+  if (value.provider !== undefined) {
+    if (value.provider !== "codex" && value.provider !== "claude")
+      throw new Error("Unknown provider.");
+    result.provider = value.provider;
+  }
+  if (value.model !== undefined) {
+    if (!isAgentModel(value.model)) throw new Error("Invalid agent model.");
+    result.model = value.model;
+  }
+  if (value.reasoningEffort !== undefined) {
+    if (!isReasoningEffort(value.reasoningEffort)) throw new Error("Invalid reasoning effort.");
+    result.reasoningEffort = value.reasoningEffort;
+  }
+  return result;
 }
 
 function parseUpdateBot(value: unknown): UpdateBotInput {
