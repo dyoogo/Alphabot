@@ -54,3 +54,5 @@ Official Claude SDK terms require integration/authentication review before subsc
 ## Operational notes
 
 Sandbox incorrectly denies G: despite it being declared workspace; project shell operations used elevated tool execution. Use per-command git -c safe.directory=G:/AlphaStudio/Alpha-Studio-AI, not global config. User explicitly approved releasing the stale hardware:heavy reservation; this task's later build reservations were released after completion. Do not release unrelated bridge reservations. Heavy processes started by this audit have exited. Local logs, caches, build outputs and fixture state are ignored; no installer or signature produced.
+
+Checkpoint implementation commit: 85d096f — audit: establish licensed baseline and validate Windows runtime. The full check completed before this commit with exit 0. This is local only; no push was made. Subsequent report-only commits may follow it.
