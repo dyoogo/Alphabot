@@ -1,8 +1,18 @@
 // @vitest-environment node
 
-import { access, chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  rmdir,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MailboxStore } from "./mailbox-store";
 
@@ -71,7 +81,10 @@ describe("MailboxStore", () => {
     await writeFile(original, "retry me\n");
     const [draft] = await store.prepareAttachments([original]);
 
-    await chmod(userData, 0o500);
+    const statePath = join(userData, "mailbox.json");
+    const backupPath = join(userData, "mailbox.backup.json");
+    await rename(statePath, backupPath);
+    await mkdir(statePath);
     try {
       await expect(
         store.enqueue({
@@ -82,7 +95,8 @@ describe("MailboxStore", () => {
         }),
       ).rejects.toThrow();
     } finally {
-      await chmod(userData, 0o700);
+      await rmdir(statePath);
+      await rename(backupPath, statePath);
     }
 
     expect(store.listQueue("chief").deliveries).toEqual([]);
@@ -255,8 +269,17 @@ describe("MailboxStore", () => {
     });
     const attachment = store.getDelivery(receipt.deliveries[0].id)?.managedAttachments[0];
     expect(attachment).toBeDefined();
-    await rm(attachment?.path ?? "missing");
-    await symlink(outside, attachment?.path ?? "missing");
+    if (!attachment) throw new Error("Test attachment was not created");
+    await rm(attachment.path);
+    if (process.platform === "win32") {
+      const outsideDirectory = join(root, "outside-directory");
+      await mkdir(outsideDirectory);
+      await writeFile(join(outsideDirectory, "inside.txt"), "secret");
+      await rmdir(dirname(attachment.path));
+      await symlink(outsideDirectory, dirname(attachment.path), "junction");
+    } else {
+      await symlink(outside, attachment.path);
+    }
 
     await expect(store.resolveAttachment(attachment?.id ?? "")).resolves.toBeNull();
     await expect(store.listExportAttachments()).resolves.toEqual([]);

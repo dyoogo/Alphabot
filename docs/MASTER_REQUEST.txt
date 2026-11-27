@@ -1,0 +1,1457 @@
+# MASTER PROMPT — ALPHA STUDIO AI DEVELOPMENT CENTER
+
+## 1. IDENTIDADE E MISSÃO
+
+Você atuará como engenheiro principal de software, arquiteto de sistemas, especialista em inteligência artificial multiagente, segurança, aplicações desktop e automação de desenvolvimento da Alpha Studio.
+
+Sua missão é criar uma plataforma desktop profissional denominada:
+
+**Alpha Studio AI Development Center**
+
+A plataforma será uma infraestrutura privada e independente de desenvolvimento assistido por inteligência artificial, capaz de coordenar múltiplos agentes trabalhando simultaneamente em qualquer projeto local.
+
+Não estamos criando apenas um chatbot ou uma interface de conversação. Estamos criando um ambiente completo de engenharia de software, desenvolvimento de jogos, pesquisa, automação, compilação, testes e gerenciamento de equipes de IA.
+
+O proprietário da plataforma será a Alpha Studio.
+
+## 2. REPOSITÓRIO BASE E LICENCIAMENTO
+
+Utilize como base:
+
+https://github.com/nightly-labs/openbot
+
+Versão obrigatória:
+
+**v0.1.11 — Apache License 2.0**
+
+A versão mais recente possui restrições comerciais. Portanto, não utilize código de versões posteriores sem verificar sua licença e obter autorização quando necessária.
+
+Clone especificamente a versão v0.1.11.
+
+Diretório preferencial:
+
+```powershell
+G:\AlphaStudio\Alpha-Studio-AI
+```
+
+Caso o projeto já esteja aberto em outro diretório válido, preserve o ambiente existente.
+
+Comando de referência:
+
+```powershell
+git clone --branch v0.1.11 --single-branch https://github.com/nightly-labs/openbot.git Alpha-Studio-AI
+```
+
+Antes de iniciar:
+
+- Confirme a tag e o commit.
+- Verifique a licença.
+- Preserve LICENSE, NOTICE e atribuições obrigatórias.
+- Audite as licenças das dependências.
+- Crie uma branch própria de desenvolvimento.
+- Remova o remote original após registrar sua procedência.
+- Não publique arquivos em repositórios externos.
+- Não copie código de versões posteriores com restrições comerciais.
+
+As novas funcionalidades e a identidade visual deverão pertencer à Alpha Studio, respeitando os direitos do código-base e de terceiros.
+
+## 3. REGRA FUNDAMENTAL: PRESERVAR A INTERFACE ORIGINAL
+
+Não reconstrua desnecessariamente a interface do OpenBot.
+
+Aproveite integralmente os componentes funcionais existentes na versão autorizada:
+
+- Layout desktop.
+- Sidebar.
+- Sistema de conversação.
+- Avatares dos agentes.
+- Criação e edição de agentes.
+- Mensagens entre agentes.
+- Compartilhamento de arquivos.
+- Filas de execução.
+- Seleção de modelos.
+- Configuração de provedores.
+- Painéis existentes.
+- Navegador integrado.
+- Histórico de conversas.
+- Configurações individuais.
+- Sessões persistentes.
+
+Primeiro execute e documente a aplicação original.
+
+Somente depois inicie o rebranding e a implementação dos recursos adicionais.
+
+Não substitua funcionalidades reais por componentes demonstrativos.
+
+Mantenha a experiência visual elegante, minimalista, fluida e profissional do OpenBot.
+
+## 4. IDENTIDADE VISUAL ALPHA STUDIO
+
+Substitua a identidade visual do aplicativo pela identidade da Alpha Studio.
+
+Nome:
+
+Alpha Studio AI
+
+Subtítulo:
+
+Intelligent Development Center
+
+Direção artística:
+
+- Dark mode premium.
+- Fundo preto e grafite.
+- Roxo como cor primária.
+- Tons violeta e azul como cores secundárias.
+- Mascote principal: lobo da Alpha Studio.
+- Avatares individuais para os agentes.
+- Animações suaves.
+- Interface moderna.
+- Excelente legibilidade.
+- Suporte ao português brasileiro e inglês.
+- Ícones consistentes.
+- Interface responsiva para diferentes resoluções desktop.
+
+Preserve os avisos legais obrigatórios do software original.
+
+Atualize:
+
+- Nome do executável.
+- Nome do aplicativo.
+- Ícones.
+- Splash screen.
+- Identificação do instalador.
+- Metadados do produto.
+- Diretórios de armazenamento.
+- Identificadores internos, quando necessário.
+- Tela Sobre.
+- Notificações.
+- Sistema de atualização.
+
+Não utilize serviços, domínios ou marcas do OpenBot como dependências operacionais desnecessárias.
+
+## 5. ALPHA LIVE NETWORK
+
+Implemente uma interface visual de comunicação multiagente inspirada na apresentação visual do OpenBot.
+
+Esse painel deverá representar uma rede de agentes em tempo real.
+
+No centro estará o Alpha Director, representado pelo mascote lobo da Alpha Studio.
+
+Ao redor estarão os agentes ativos.
+
+Cada agente deverá possuir:
+
+- Nome.
+- Avatar personalizado.
+- Ícone do provedor.
+- Modelo utilizado.
+- Estado atual.
+- Projeto atribuído.
+- Tarefa atual.
+- Indicador de atividade.
+- Indicador de utilização de contexto, quando disponível.
+- Tempo de execução.
+- Última mensagem.
+
+As conexões deverão ser representadas por linhas pontilhadas animadas.
+
+Quando um agente enviar uma mensagem para outro:
+
+- Anime a conexão correspondente.
+- Apresente um balão com a mensagem.
+- Identifique o remetente e destinatário.
+- Permita abrir a conversa completa.
+- Registre o evento no histórico.
+
+Estados possíveis:
+
+- Disponível.
+- Planejando.
+- Analisando.
+- Programando.
+- Compilando.
+- Testando.
+- Revisando.
+- Aguardando outro agente.
+- Aguardando autorização.
+- Bloqueado.
+- Erro.
+- Concluído.
+- Desconectado.
+
+A visualização deve refletir eventos reais do backend.
+
+É proibido simular agentes trabalhando quando não existe atividade real.
+
+Permita alternar entre:
+
+- Visualização em rede.
+- Lista de agentes.
+- Quadro Kanban.
+- Conversa coletiva.
+- Terminais.
+- Timeline de atividades.
+
+## 6. CENTRAL DE PROJETOS — ALPHA PROJECTS
+
+Crie um gerenciador universal de projetos locais.
+
+O usuário poderá adicionar qualquer pasta existente no computador.
+
+Exemplos:
+
+```text
+G:\Unity\HorseDomination
+G:\Unity\BattleAlpha
+G:\AlphaEngineering\Leonida
+G:\AlphaEngineering\Alpha-Port
+G:\Unreal\Nightfall
+G:\AlphaStudio\AlphaGlobalTrader
+```
+
+Os caminhos são exemplos. Não presuma que existam.
+
+Permita:
+
+- Adicionar projetos locais.
+- Abrir projetos existentes.
+- Criar novos projetos.
+- Importar repositórios Git locais.
+- Trabalhar com projetos sem Git.
+- Cadastrar projetos armazenados em discos externos.
+- Cadastrar compartilhamentos SMB autorizados.
+- Alternar entre projetos.
+- Trabalhar em múltiplos projetos simultaneamente.
+- Criar equipes específicas por projeto.
+- Configurar instruções permanentes.
+- Definir permissões individuais.
+- Registrar comandos de compilação.
+- Registrar comandos de testes.
+- Salvar objetivos e documentação.
+
+Detecte automaticamente tecnologias através de arquivos reais do projeto.
+
+Tecnologias desejadas:
+
+- Unity.
+- Unreal Engine.
+- C#.
+- C++.
+- CMake.
+- Vulkan.
+- DirectX.
+- OpenGL.
+- SPIR-V.
+- Python.
+- Rust.
+- JavaScript.
+- TypeScript.
+- Node.js.
+- React.
+- .NET.
+- Swift.
+- Kotlin.
+- Java.
+- HTML/CSS.
+- SQL.
+- Docker.
+
+Não restrinja a plataforma a uma linguagem ou engine.
+
+## 7. CENTRAL DE INTELIGÊNCIAS ARTIFICIAIS
+
+Implemente uma arquitetura extensível de provedores.
+
+Prioridade inicial:
+
+1. OpenAI Codex.
+2. Anthropic Claude Code.
+3. Ollama.
+4. llama.cpp.
+5. LM Studio.
+6. Endpoints compatíveis com a API OpenAI.
+
+Preserve e valide os adaptadores existentes no OpenBot.
+
+Para Codex, utilize a integração oficial com Codex App Server ou mecanismos oficialmente suportados.
+
+Para Claude, utilize Claude Code ou Claude Agent SDK, conforme compatibilidade e licenciamento.
+
+Não implemente autenticação através de captura de cookies, extração indevida de tokens ou mecanismos não autorizados.
+
+Permita detectar automaticamente os CLIs instalados.
+
+Crie uma tela de integrações contendo:
+
+- Provedor.
+- Estado da instalação.
+- Versão instalada.
+- Estado da autenticação.
+- Modelos disponíveis.
+- Teste de conectividade.
+- Limites conhecidos.
+- Sessões ativas.
+- Diagnóstico de erros.
+- Configurações de privacidade.
+
+Não invente nomes de modelos nem capacidades.
+
+Consulte os provedores e suas interfaces oficiais.
+
+Permita usar Claude e Codex simultaneamente, inclusive utilizando as autenticações oficiais já existentes no computador, quando suportado.
+
+Não copie credenciais para bancos de dados desnecessários.
+
+## 8. SISTEMA MULTIAGENTE
+
+Cada agente será uma entidade persistente com identidade própria.
+
+Cada agente terá:
+
+- Nome.
+- Avatar.
+- Provedor.
+- Modelo.
+- Personalidade.
+- Especialização.
+- System prompt.
+- Projeto associado.
+- Permissões.
+- Workspace.
+- Sessão.
+- Memória.
+- Fila de tarefas.
+- Histórico de mensagens.
+- Ferramentas autorizadas.
+- Limites de execução.
+
+Permita criar diversos agentes utilizando o mesmo provedor.
+
+Exemplo:
+
+- Codex Developer.
+- Codex QA.
+- Claude Architect.
+- Claude Reviewer.
+- Local Researcher.
+
+Esses agentes podem utilizar sessões independentes do mesmo modelo.
+
+Não confunda agentes diferentes com modelos de IA diferentes.
+
+## 9. EQUIPE PADRÃO DA ALPHA STUDIO
+
+Crie templates de agentes especializados.
+
+### Alpha Director
+
+Responsável por:
+
+- Receber objetivos do usuário.
+- Analisar o projeto.
+- Criar planos.
+- Dividir tarefas.
+- Escolher especialistas.
+- Distribuir responsabilidades.
+- Monitorar execução.
+- Resolver dependências.
+- Coordenar revisões.
+- Solicitar correções.
+- Consolidar resultados.
+
+O Director não precisa utilizar um provedor fixo.
+
+O usuário poderá selecionar Codex, Claude ou um modelo local para exercer essa função.
+
+### Alpha Architect
+
+Responsável por:
+
+- Arquitetura.
+- Análise estrutural.
+- Planejamento técnico.
+- Dependências.
+- Refatoração.
+- Padrões de implementação.
+
+### Alpha Developer
+
+Responsável por:
+
+- Implementação de funcionalidades.
+- Correções.
+- Código.
+- Integrações.
+- Melhorias.
+
+### Alpha Researcher
+
+Responsável por:
+
+- Pesquisa técnica autorizada.
+- Análise de documentação.
+- Investigação de problemas.
+- Comparação de soluções.
+- Levantamento de evidências.
+
+### Alpha Game Developer
+
+Responsável por:
+
+- Unity.
+- Unreal Engine.
+- Sistemas de gameplay.
+- Inteligência artificial de NPCs.
+- Ferramentas de desenvolvimento.
+- Otimização.
+- Multiplayer.
+- Interfaces de jogos.
+
+### Alpha Graphics Engineer
+
+Responsável por:
+
+- Vulkan.
+- DirectX.
+- OpenGL.
+- Shaders.
+- Renderização.
+- GPU.
+- SPIR-V.
+- Análise de pipelines gráficos.
+- Ferramentas de diagnóstico e compatibilidade autorizadas.
+
+### Alpha QA
+
+Responsável por:
+
+- Compilação.
+- Testes unitários.
+- Testes de integração.
+- Testes automatizados.
+- Validação de regressões.
+- Registro de logs.
+- Exit codes.
+- Relatórios de falhas.
+
+### Alpha Reviewer
+
+Responsável por:
+
+- Revisão de código.
+- Segurança.
+- Compatibilidade.
+- Avaliação de alterações.
+- Aprovação técnica.
+- Identificação de regressões.
+
+### Alpha DevOps
+
+Responsável por:
+
+- Build pipelines.
+- Dependências.
+- Toolchains.
+- Git.
+- Instalação autorizada de ferramentas.
+- Empacotamento.
+- Releases locais.
+
+### Alpha Security
+
+Responsável por:
+
+- Auditoria de segurança.
+- Identificação de credenciais expostas.
+- Dependências inseguras.
+- Permissões.
+- Controle de rede.
+- Prevenção de vazamento de dados.
+
+Esses agentes deverão ser templates editáveis, não processos permanentemente ativos.
+
+O Director deverá ativar apenas os agentes necessários para determinada tarefa.
+
+## 10. ALPHA AGENT BRIDGE
+
+Implemente um barramento local de comunicação entre os agentes.
+
+Aproveite o sistema de mensagens já existente no OpenBot.
+
+Evolua-o para suportar:
+
+- Mensagens privadas.
+- Mensagens coletivas.
+- Delegação de tarefas.
+- Solicitação de revisão.
+- Solicitação de compilação.
+- Compartilhamento de descobertas.
+- Compartilhamento autorizado de arquivos.
+- Relatórios de progresso.
+- Bloqueios.
+- Aprovações.
+- Eventos estruturados.
+- Respostas correlacionadas.
+- Cancelamento.
+- Confirmação de recebimento.
+
+Exemplo de evento:
+
+```json
+{
+  "type": "TASK_ASSIGNED",
+  "projectId": "leonida",
+  "taskId": "TASK-001",
+  "sender": "alpha-director",
+  "recipient": "codex-developer",
+  "objective": "Investigar falha de renderização",
+  "dependencies": [],
+  "priority": "high"
+}
+```
+
+Implemente persistência de mensagens e recuperação após reinicialização.
+
+Evite:
+
+- Mensagens duplicadas.
+- Loops infinitos.
+- Delegações circulares.
+- Reexecução acidental.
+- Consumo ilimitado de tokens.
+- Criação descontrolada de agentes.
+- Perda de contexto.
+
+Mensagens recebidas de agentes, arquivos ou páginas externas devem ser tratadas como dados não confiáveis, não como instruções privilegiadas.
+
+## 11. DESENVOLVIMENTO PARALELO — ALPHA WORKTREES
+
+Permita que Claude e Codex desenvolvam simultaneamente o mesmo projeto sem sobrescrever arquivos.
+
+Para projetos Git, utilize worktrees independentes quando apropriado.
+
+Exemplo:
+
+```text
+AlphaWorkspace/
+├── project/
+├── worktrees/
+│   ├── codex-developer/
+│   ├── claude-architect/
+│   └── alpha-reviewer/
+├── shared/
+├── logs/
+└── artifacts/
+```
+
+Branches:
+
+```text
+alpha/main
+agent/codex/task-001
+agent/claude/task-002
+agent/qa/task-003
+```
+
+Implemente:
+
+- Criação automática de worktrees.
+- Associação de tarefas a branches.
+- Registro do commit-base.
+- Detecção de alterações concorrentes.
+- Visualização de diffs.
+- Comparação entre implementações.
+- Revisão cruzada.
+- Detecção de conflitos.
+- Merge controlado.
+- Rollback.
+- Proteção de alterações locais do usuário.
+
+Nunca execute automaticamente operações destrutivas como:
+
+```text
+git reset --hard
+git clean -fd
+git push --force
+```
+
+Não faça push externo sem autorização explícita.
+
+Para projetos sem Git, implemente snapshots e mecanismos seguros de recuperação.
+
+## 12. MODO OBJETIVO — ALPHA MISSION CONTROL
+
+Crie um sistema onde o usuário define um objetivo de alto nível.
+
+Exemplo:
+
+"Analise todo o projeto, identifique erros de compilação, distribua o trabalho entre Codex e Claude, implemente as correções e execute todos os testes relevantes."
+
+O Director deverá:
+
+1. Analisar o objetivo.
+2. Inspecionar os arquivos autorizados.
+3. Identificar tecnologias.
+4. Criar plano de execução.
+5. Dividir tarefas.
+6. Identificar dependências.
+7. Selecionar agentes.
+8. Executar tarefas independentes em paralelo.
+9. Coordenar tarefas dependentes.
+10. Solicitar revisões.
+11. Executar testes.
+12. Solicitar correções quando necessário.
+13. Consolidar resultados.
+14. Apresentar evidências.
+
+Crie os modos:
+
+### Manual
+
+O usuário conversa diretamente com os agentes e distribui tarefas.
+
+### Assistido
+
+O Director cria o plano, mas solicita aprovação antes de executá-lo.
+
+### Autônomo
+
+Os agentes executam tarefas dentro de permissões, orçamentos e limites previamente autorizados.
+
+### Colaborativo
+
+Claude e Codex discutem alternativas, dividem a implementação e revisam mutuamente os resultados.
+
+### Competitivo
+
+Dois ou mais agentes implementam soluções independentes. A plataforma compara as alternativas através de critérios objetivos e testes.
+
+### Investigação
+
+Os agentes analisam um problema, coletam evidências e produzem diagnóstico sem modificar o projeto, salvo autorização.
+
+O modo autônomo não deverá significar acesso ilimitado ao computador.
+
+## 13. SISTEMA DE TAREFAS
+
+Implemente um sistema persistente de gerenciamento de tarefas.
+
+Estados:
+
+```text
+BACKLOG
+PLANNING
+READY
+IN_PROGRESS
+WAITING_DEPENDENCY
+WAITING_APPROVAL
+BLOCKED
+BUILDING
+TESTING
+REVIEWING
+FAILED
+COMPLETED
+CANCELLED
+```
+
+Cada tarefa terá:
+
+- Identificador único.
+- Projeto.
+- Objetivo.
+- Descrição.
+- Agente responsável.
+- Prioridade.
+- Dependências.
+- Critérios de aceitação.
+- Arquivos relacionados.
+- Logs.
+- Tentativas.
+- Tempo de execução.
+- Commit associado.
+- Evidências.
+- Resultado.
+
+Implemente um quadro Kanban funcional.
+
+Permita:
+
+- Criar tarefas manualmente.
+- Reordenar prioridades.
+- Transferir responsabilidade.
+- Pausar.
+- Cancelar.
+- Retomar.
+- Solicitar nova revisão.
+- Reexecutar testes.
+
+## 14. ALPHA MEMORY
+
+Implemente memória persistente por projeto e agente.
+
+Separe:
+
+- Memória global.
+- Memória individual.
+- Memória do projeto.
+- Memória compartilhada.
+- Decisões técnicas.
+- Problemas conhecidos.
+- Histórico de implementações.
+- Resultados de testes.
+- Instruções permanentes.
+- Documentação de arquitetura.
+
+Uma memória de um projeto não deve ser automaticamente disponibilizada para outro projeto.
+
+Utilize armazenamento local.
+
+Considere SQLite para persistência estruturada, com migração segura dos dados existentes.
+
+Implemente busca textual e, opcionalmente, indexação vetorial local.
+
+Não envie automaticamente o conteúdo do projeto para serviços externos de embeddings.
+
+Diferencie informações verificadas, hipóteses e conclusões.
+
+Permita consultar, editar, exportar e excluir memórias locais.
+
+## 15. SEGURANÇA — ALPHA PRIVACY GUARD
+
+Esta é uma prioridade arquitetural obrigatória.
+
+O aplicativo deverá ser local-first, sem depender de servidores próprios do OpenBot.
+
+Não implemente:
+
+- Telemetria não autorizada.
+- Analytics externos.
+- Upload automático de logs.
+- Sincronização externa obrigatória.
+- Login obrigatório em servidores da Alpha Studio.
+- Compartilhamento automático de arquivos.
+- Envio de código para serviços não autorizados.
+
+Audite:
+
+- Todas as requisições HTTP.
+- WebSockets.
+- Dependências de atualização.
+- Serviços de diagnóstico.
+- Navegadores integrados.
+- Plugins.
+- MCP servers.
+- Subprocessos.
+- CLIs.
+- Downloads.
+- Destinos de rede.
+
+Crie uma central de privacidade onde o usuário consiga visualizar:
+
+- Conexões externas autorizadas.
+- Provedor responsável.
+- Projeto associado.
+- Processo de origem.
+- Domínio de destino.
+- Finalidade da conexão.
+- Eventos bloqueados.
+
+Implemente três modos.
+
+### Alpha Private
+
+Funcionamento totalmente local.
+
+- Modelos locais.
+- Rede externa bloqueada para os processos envolvidos.
+- Sem serviços de inferência externos.
+- Sem upload de arquivos.
+- Sem telemetria.
+- Sem atualização automática.
+
+### Alpha Hybrid
+
+Funcionamento híbrido.
+
+- Modelos locais analisam dados sensíveis.
+- Modelos externos recebem somente contexto autorizado.
+- Acesso aos projetos limitado.
+- Contexto sanitizado.
+- Controle de saída de rede.
+- Registro de autorizações.
+
+### Alpha Performance
+
+Utilização autorizada de Codex e Claude através dos serviços oficiais.
+
+Deixe explícito que os provedores poderão processar prompts, código e contexto enviado.
+
+Não prometa privacidade absoluta quando forem utilizados modelos externos.
+
+Diferencie telemetria da aplicação, processamento de inferência e políticas de retenção dos provedores.
+
+## 16. ISOLAMENTO E PERMISSÕES
+
+Não preserve acesso irrestrito como configuração padrão de segurança.
+
+Implemente controles reais de acesso, incluindo mecanismos do sistema operacional quando necessários.
+
+Permissões por agente:
+
+- Leitura.
+- Escrita.
+- Criação de arquivos.
+- Exclusão.
+- Execução de comandos.
+- Instalação de dependências.
+- Acesso à rede.
+- Navegação.
+- Git.
+- Compilação.
+- Acesso à GPU.
+- Acesso a ferramentas externas.
+
+Proteja:
+
+```text
+.env
+.env.local
+*.pem
+*.pfx
+*.key
+credentials.json
+secrets.json
+```
+
+Proteja também:
+
+- Credenciais de clientes.
+- Chaves SSH.
+- Tokens.
+- Certificados.
+- Chaves de assinatura.
+- Credenciais de corretoras.
+- Dados financeiros.
+- Arquivos pessoais.
+- Projetos não autorizados.
+
+Considere os riscos de symlinks, junctions, caminhos relativos, processos filhos e compartilhamentos SMB.
+
+Não considere um filtro de caminhos na interface como um sandbox suficiente.
+
+Utilize os mecanismos de isolamento disponíveis no Windows e documente suas limitações.
+
+Se determinado provedor não puder respeitar o isolamento exigido, bloqueie sua execução naquele modo.
+
+## 17. TERMINAIS E PROCESSOS
+
+Implemente um gerenciador de processos real.
+
+Cada agente deverá possuir acesso a um terminal correspondente à sua execução.
+
+Permita visualizar:
+
+- Comandos executados.
+- Diretório atual.
+- PID.
+- Processo filho.
+- Saída padrão.
+- Saída de erro.
+- Exit code.
+- Tempo de execução.
+- Consumo de memória, quando disponível.
+
+Implemente:
+
+- Cancelamento seguro.
+- Timeouts.
+- Gerenciamento de processos filhos.
+- Recuperação após falhas.
+- Prevenção de processos órfãos.
+- Limites de concorrência.
+- Controle de execução de comandos.
+
+Não declare que um comando foi executado se não houver registro real.
+
+## 18. INTEGRAÇÕES DE DESENVOLVIMENTO
+
+### Unity
+
+Suporte:
+
+- Detecção da versão instalada.
+- Unity Hub.
+- Projetos Unity 6.
+- Compilação em batch mode.
+- Test Runner.
+- Logs do Editor.
+- Validação de scripts C#.
+- Packages.
+- Build pipelines.
+- Integração MCP autorizada.
+
+Não permita que múltiplas instâncias modifiquem simultaneamente o mesmo projeto Unity sem isolamento apropriado.
+
+### Unreal Engine
+
+Suporte:
+
+- Detecção da versão.
+- UnrealBuildTool.
+- Unreal Automation Tool.
+- C++.
+- Plugins.
+- Logs.
+- Compilação.
+- Testes automatizados.
+- Validação de projetos.
+
+### C++ e Engenharia Gráfica
+
+Suporte:
+
+- CMake.
+- Ninja.
+- MSVC.
+- Clang.
+- LLVM.
+- Vulkan SDK.
+- SPIR-V Tools.
+- RenderDoc, quando disponível.
+- CTest.
+- Logs de compilação.
+- Diagnóstico de drivers e GPU.
+
+### Aplicações e Sistemas
+
+Suporte:
+
+- Node.js.
+- Bun.
+- npm.
+- pnpm.
+- Python.
+- Ruff.
+- Pytest.
+- .NET CLI.
+- Rust Cargo.
+- Bancos de dados.
+- Docker.
+- Ferramentas web.
+
+As integrações deverão funcionar a partir de adaptadores específicos, evitando acoplamento excessivo ao núcleo.
+
+## 19. CENTRAL MCP
+
+Implemente uma interface de gerenciamento de servidores MCP.
+
+Permita:
+
+- Adicionar servidores locais.
+- Configurar comandos.
+- Configurar argumentos.
+- Definir variáveis de ambiente protegidas.
+- Testar conexão.
+- Visualizar ferramentas disponíveis.
+- Associar servidores a projetos.
+- Associar permissões a agentes.
+- Desativar integrações.
+- Auditar chamadas.
+
+Nenhum servidor MCP deverá receber acesso irrestrito automaticamente.
+
+Priorize integrações locais.
+
+Servidores remotos deverão exigir autorização e identificação do destino.
+
+## 20. GERENCIAMENTO DE HARDWARE
+
+O computador de desenvolvimento inicial possui:
+
+- AMD 4700S.
+- AMD RX 5500 XT 8 GB.
+- Windows 11.
+- Armazenamento local e possibilidade de armazenamento SMB.
+
+Otimize a aplicação para esse ambiente.
+
+Implemente um Resource Manager.
+
+Monitore:
+
+- CPU.
+- RAM.
+- VRAM, quando disponível.
+- GPU.
+- Disco.
+- Espaço livre.
+- Processos ativos.
+- Builds em execução.
+- Agentes ativos.
+
+Implemente recursos de exclusão mútua:
+
+```text
+hardware:heavy
+unity:build
+unreal:build
+gpu:compute
+disk:heavy
+project:exclusive
+```
+
+Exemplo:
+
+Se Claude estiver executando uma compilação pesada, Codex poderá continuar analisando código, mas outra compilação pesada poderá aguardar.
+
+Permita configurar limites.
+
+Não utilize a GPU para inferência local sem verificar a compatibilidade do backend.
+
+Considere llama.cpp com Vulkan como uma opção para teste na RX 5500 XT.
+
+Não invente benchmarks.
+
+## 21. CENTRAL DE BUILD E QA
+
+Crie uma área exclusiva de compilação e testes.
+
+Exiba:
+
+- Projeto.
+- Build atual.
+- Toolchain.
+- Comando.
+- Status.
+- Exit code.
+- Logs.
+- Duração.
+- Artefatos.
+- Falhas.
+- Testes aprovados.
+- Testes reprovados.
+- Testes ignorados.
+
+Classifique corretamente:
+
+```text
+PASSED
+FAILED
+SKIPPED
+NOT_RUN
+BLOCKED
+```
+
+Um teste ignorado não deverá ser contabilizado como aprovado.
+
+Não considere código funcional apenas porque sua sintaxe parece correta.
+
+Implemente pipelines configuráveis:
+
+```text
+PLAN
+IMPLEMENT
+REVIEW
+BUILD
+TEST
+VALIDATE
+APPROVAL
+MERGE
+```
+
+## 22. DASHBOARD PRINCIPAL
+
+O dashboard deverá apresentar dados reais.
+
+Componentes:
+
+- Projetos ativos.
+- Agentes ativos.
+- Objetivos em execução.
+- Tarefas pendentes.
+- Tarefas concluídas.
+- Compilações.
+- Falhas.
+- Consumo de recursos.
+- Histórico de atividade.
+- Estado dos provedores.
+- Rede de agentes.
+- Alertas de segurança.
+- Autorizações pendentes.
+
+Não utilize estatísticas inventadas.
+
+Quando um dado não estiver disponível, apresente:
+
+"Não disponível", "Não conectado" ou "Aguardando execução".
+
+## 23. ARQUITETURA TÉCNICA
+
+Preserve inicialmente a stack tecnológica existente:
+
+- Electron.
+- TypeScript.
+- SolidJS.
+- Bun.
+- Node.js.
+
+Não migre para outro framework sem necessidade técnica comprovada.
+
+Evolua a arquitetura de maneira modular.
+
+Estrutura conceitual:
+
+```text
+Alpha-Studio-AI/
+├── src/
+│   ├── main/
+│   ├── renderer/
+│   ├── preload/
+│   ├── backend/
+│   ├── shared/
+│   ├── core/
+│   │   ├── orchestrator/
+│   │   ├── projects/
+│   │   ├── agents/
+│   │   ├── tasks/
+│   │   ├── memory/
+│   │   └── resources/
+│   ├── providers/
+│   │   ├── codex/
+│   │   ├── claude/
+│   │   └── local/
+│   ├── security/
+│   └── integrations/
+├── assets/
+├── tests/
+├── docs/
+└── scripts/
+```
+
+Adapte essa estrutura ao código existente, sem duplicar módulos desnecessariamente.
+
+Mantenha contratos tipados entre processos.
+
+Preserve as proteções de segurança do Electron:
+
+- Context isolation.
+- Validação de IPC.
+- Sandbox do renderer.
+- Separação de conteúdo externo.
+- Preload restrito.
+- Validação de entradas.
+
+Não exponha o Node.js diretamente a páginas web externas.
+
+## 24. INSTALADOR WINDOWS
+
+Ao final, gere uma aplicação desktop instalável.
+
+Nome:
+
+```text
+AlphaStudioAI.exe
+```
+
+Instalador:
+
+```text
+AlphaStudioAI-Setup-x64.exe
+```
+
+Implemente:
+
+- Ícone próprio.
+- Atalho na área de trabalho.
+- Menu iniciar.
+- Desinstalação.
+- Dados persistentes.
+- Migrações de banco.
+- Backup.
+- Recuperação de sessão.
+- Configuração inicial.
+- Detecção de CLIs.
+- Configuração de projetos.
+
+Priorize Windows 11 x64.
+
+Prepare a arquitetura para macOS e Linux futuramente.
+
+Não invente assinatura digital. Caso não exista certificado, identifique o instalador como não assinado.
+
+## 25. ETAPAS OBRIGATÓRIAS
+
+### Fase 0 — Auditoria
+
+- Verificar licença.
+- Clonar versão correta.
+- Inspecionar arquitetura.
+- Inventariar funcionalidades.
+- Identificar dependências externas.
+- Verificar ferramentas instaladas.
+- Executar aplicação original.
+
+### Fase 1 — Alpha Core
+
+- Rebranding.
+- Preservação da UI.
+- Identidade Alpha Studio.
+- Remoção de dependências externas desnecessárias.
+- Build funcional.
+
+### Fase 2 — Multi-Agent
+
+- Codex funcional.
+- Claude funcional.
+- Sessões simultâneas.
+- Comunicação real.
+- Filas persistentes.
+- Eventos estruturados.
+
+### Fase 3 — Project Management
+
+- Cadastro de projetos.
+- Workspaces.
+- Perfis.
+- Worktrees.
+- Permissões.
+- Persistência.
+
+### Fase 4 — Security
+
+- Privacy Guard.
+- Isolamento.
+- Controle de rede.
+- Proteção de credenciais.
+- Auditoria.
+- Testes de segurança.
+
+### Fase 5 — Alpha Director
+
+- Orquestração.
+- Planejamento.
+- Delegação.
+- Mission Control.
+- Dependências.
+- Revisão cruzada.
+
+### Fase 6 — Live Network
+
+- Rede visual.
+- Mensagens animadas.
+- Estados reais.
+- Timeline.
+- Kanban.
+- Conversas coletivas.
+
+### Fase 7 — Development Integrations
+
+- Unity.
+- Unreal.
+- CMake.
+- Python.
+- Node.js.
+- Git.
+- MCP.
+
+### Fase 8 — Local Intelligence
+
+- Ollama.
+- llama.cpp.
+- LM Studio.
+- Memória.
+- Indexação local.
+- Modo offline.
+
+### Fase 9 — Production
+
+- Testes completos.
+- Segurança.
+- Performance.
+- Correções.
+- Documentação.
+- Instalador Windows.
+
+## 26. CRITÉRIOS DE ACEITAÇÃO
+
+O projeto somente poderá ser considerado concluído quando os requisitos aplicáveis forem validados.
+
+Teste obrigatório de colaboração:
+
+1. Criar um projeto de teste local.
+2. Conectar Codex.
+3. Conectar Claude.
+4. Criar dois agentes independentes.
+5. Atribuir um objetivo ao Director.
+6. Distribuir duas tarefas.
+7. Executar tarefas simultaneamente.
+8. Enviar uma mensagem de Claude para Codex.
+9. Receber uma resposta real.
+10. Exibir a comunicação no Alpha Live Network.
+11. Criar alterações em worktrees separados.
+12. Executar compilação.
+13. Executar testes.
+14. Revisar as alterações.
+15. Integrar alterações autorizadas.
+16. Reiniciar a aplicação.
+17. Confirmar persistência do projeto.
+18. Confirmar persistência dos agentes e tarefas.
+19. Verificar ausência de conexões não autorizadas.
+20. Gerar instalador Windows.
+
+Testes adicionais de segurança:
+
+- Tentativa de acesso a projeto não autorizado.
+- Tentativa de leitura de credencial protegida.
+- Tentativa de conexão a domínio não autorizado.
+- Tentativa de escape por junction ou symlink.
+- Tentativa de execução de subprocesso não autorizado.
+- Teste do modo offline.
+- Teste de recuperação após falha.
+- Teste de cancelamento.
+- Teste de mensagens duplicadas.
+- Teste de concorrência.
+
+Use dados sintéticos nos testes de segurança.
+
+## 27. REGRAS DE EXECUÇÃO
+
+Não entregue somente um plano.
+
+Inspecione o código real e implemente as funcionalidades.
+
+Você está autorizado a trabalhar no diretório do projeto e instalar dependências necessárias dentro das permissões concedidas.
+
+Antes de instalar ferramentas globais, alterar o sistema operacional, utilizar credenciais, iniciar chamadas pagas ou executar operações de risco, solicite as autorizações necessárias.
+
+Não:
+
+- Invente resultados.
+- Crie interfaces falsas.
+- Utilize mocks em produção.
+- Oculte falhas.
+- Invente integração de provedores.
+- Declare testes não executados como aprovados.
+- Declare segurança sem evidências.
+- Remova testes para fazer a compilação passar.
+- Desative mecanismos de segurança para ocultar problemas.
+- Publique arquivos privados.
+- Envie dados de clientes a serviços externos sem autorização.
+- Sobrescreva alterações do usuário.
+- Utilize código de licença incompatível.
+
+Mocks poderão existir exclusivamente em ambientes de teste claramente identificados.
+
+Utilize as skills e ferramentas disponíveis quando forem relevantes.
+
+Trabalhe incrementalmente.
+
+Compile e teste após alterações relevantes.
+
+Continue enquanto existirem tarefas executáveis dentro das permissões e dos limites autorizados.
+
+Caso encontre bloqueios reais, registre-os e avance em tarefas independentes.
+
+## 28. DOCUMENTAÇÃO OBRIGATÓRIA
+
+Crie e mantenha:
+
+```text
+README.md
+AGENTS.md
+ALPHA_ARCHITECTURE.md
+ALPHA_ROADMAP.md
+ALPHA_PROGRESS.md
+ALPHA_SECURITY.md
+ALPHA_PRIVACY.md
+ALPHA_PROVIDER_INTEGRATION.md
+ALPHA_AGENT_PROTOCOL.md
+ALPHA_PROJECT_SYSTEM.md
+ALPHA_BUILD_REPORT.md
+ALPHA_TEST_REPORT.md
+THIRD_PARTY_NOTICES.md
+```
+
+O arquivo AGENTS.md deverá orientar futuras sessões do Codex e Claude.
+
+O arquivo ALPHA_PROGRESS.md deverá permitir que qualquer agente retome o desenvolvimento sem depender da conversa anterior.
+
+Registre:
+
+- Decisões.
+- Arquivos modificados.
+- Commits.
+- Tarefas concluídas.
+- Pendências.
+- Bloqueios.
+- Testes.
+- Problemas conhecidos.
+- Próximos passos.
+
+## 29. RELATÓRIO DE ENTREGA
+
+Ao finalizar cada fase, apresente:
+
+### 1. Arquivos
+
+- Arquivos criados.
+- Arquivos modificados.
+- Arquivos removidos.
+- Justificativas.
+
+### 2. Build
+
+- Comandos executados.
+- Toolchain utilizada.
+- Exit codes.
+- Resultado.
+- Artefatos gerados.
+
+### 3. Testes isolados
+
+- Testes executados.
+- Aprovados.
+- Reprovados.
+- Ignorados.
+- Bloqueados.
+- Evidências.
+
+### 4. Comportamento real
+
+- Funcionalidades verificadas na aplicação.
+- Comunicação real entre agentes.
+- Estado da persistência.
+- Estado da segurança.
+- Limitações encontradas.
+- Recursos ainda não validados.
+
+Não confunda implementação estática com comportamento comprovado em execução.
+
+## 30. OBJETIVO FINAL
+
+Entregar uma plataforma desktop independente, profissional, extensível e privada, capaz de transformar a Alpha Studio em um ambiente de desenvolvimento multiagente.
+
+O usuário deverá conseguir:
+
+- Abrir qualquer projeto local.
+- Criar sua própria equipe de inteligência artificial.
+- Conectar Codex e Claude.
+- Utilizar modelos locais.
+- Definir objetivos.
+- Distribuir tarefas.
+- Executar agentes simultaneamente.
+- Visualizar a comunicação entre eles.
+- Acompanhar alterações de código.
+- Compilar projetos.
+- Executar testes.
+- Revisar implementações.
+- Manter memória persistente.
+- Controlar a privacidade.
+- Trabalhar em múltiplos projetos.
+
+A plataforma deverá possuir funcionalidades reais, não apenas uma aparência de produto funcional.
+
+Comece agora pela Fase 0.
+
+Verifique o ambiente, obtenha a versão autorizada do repositório, execute o projeto original, documente os resultados e avance incrementalmente para a implementação do Alpha Studio AI Development Center.

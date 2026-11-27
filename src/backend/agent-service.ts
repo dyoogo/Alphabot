@@ -171,6 +171,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #drainingBots = new Set<string>();
   readonly #scheduledDrains = new Set<string>();
   readonly #drainTasks = new Map<string, Promise<void>>();
+  readonly #backgroundTasks = new Set<Promise<void>>();
   readonly #lastConversationSignatures = new Map<string, string>();
   readonly #contextBudgets = new Map<string, ThreadContextBudget>();
   readonly #compactingBots = new Set<string>();
@@ -335,13 +336,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#restartTimer = null;
     this.#clearCompactionRuntime();
     this.#pendingPrompts.clear();
-    this.#turnAssociations.clear();
     this.#scheduledDrains.clear();
     this.#browser.clearControls();
     const clients = [...this.#clients.values()];
     this.#clients.clear();
     await Promise.all(clients.map((client) => client.stop().catch(() => undefined)));
     await Promise.allSettled([...this.#drainTasks.values()]);
+    while (this.#backgroundTasks.size > 0) {
+      await Promise.allSettled([...this.#backgroundTasks]);
+    }
+    await Promise.allSettled([...this.#turnAssociations.values()]);
+    this.#turnAssociations.clear();
     this.#setStatus({ phase: "stopped", message: null });
   }
 
@@ -625,9 +630,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     for (const bot of this.#store.list()) this.#scheduleDrain(bot.id);
   }
 
+  #trackBackground(task: Promise<void>, code: string, botId?: string): void {
+    const tracked = task
+      .catch((error) => this.#emitError(code, error, botId))
+      .finally(() => {
+        this.#backgroundTasks.delete(tracked);
+      });
+    this.#backgroundTasks.add(tracked);
+  }
+
   #bindClient(client: AgentClient): void {
     client.on("notification", (notification) => this.#handleNotification(notification));
-    client.on("request", (request) => void this.#handleServerRequest(client, request));
+    client.on("request", (request) => {
+      this.#trackBackground(this.#handleServerRequest(client, request), "server_request_failed");
+    });
     client.on("diagnostic", (message) => {
       if (/error|failed|warning/i.test(message)) {
         this.#emitError(`${client.provider}_diagnostic`, message);
@@ -1302,7 +1318,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#finishContextCompaction(botId, threadId, status);
           return;
         }
-        void this.#completeTurn(botId, threadId, turnId, status);
+        this.#trackBackground(
+          this.#completeTurn(botId, threadId, turnId, status),
+          "turn_completion_failed",
+          botId,
+        );
         return;
       }
       case "thread/tokenUsage/updated": {

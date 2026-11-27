@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-26",
+  "timezone": "America/Sao_Paulo",
+  "cwd": "G:\\AlphaStudio\\Alpha-Studio-AI",
+  "os": {
+    "Caption": "Microsoft Windows 11 Home",
+    "Version": "10.0.26300",
+    "OSArchitecture": "64 bits",
+    "TotalVisibleMemorySize": 16732232
+  },
+  "cpu": {
+    "Name": "AMD 4700S 8-Core Processor Desktop Kit",
+    "NumberOfCores": 8,
+    "NumberOfLogicalProcessors": 16
+  },
+  "gpu": [
+    {
+      "Name": "AMD Radeon RX 5500 XT",
+      "DriverVersion": "32.0.21045.29003",
+      "AdapterRAM": 4293918720
+    }
+  ],
+  "tools": [
+    {
+      "Name": "git.exe",
+      "Source": "C:\\Program Files\\Git\\cmd\\git.exe"
+    },
+    {
+      "Name": "node.exe",
+      "Source": "C:\\Program Files\\nodejs\\node.exe"
+    },
+    {
+      "Name": "npm.ps1",
+      "Source": "C:\\Program Files\\nodejs\\npm.ps1"
+    },
+    {
+      "Name": "pnpm.cmd",
+      "Source": "C:\\Program Files\\WindowsApps\\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\\dependencies\\bin\\fallback\\pnpm.cmd"
+    },
+    {
+      "Name": "dotnet.exe",
+      "Source": "C:\\Program Files\\dotnet\\dotnet.exe"
+    },
+    {
+      "Name": "python.exe",
+      "Source": "C:\\Users\\DiogoMoura\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe"
+    }
+  ],
+  "nodeVersion": "v26.13.0",
+  "gitVersion": "git version 2.56.0.windows.4",
+  "codexVersion": "codex-cli 0.171.0-alpha.13.2"
+}

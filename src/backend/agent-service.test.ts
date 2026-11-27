@@ -3,12 +3,13 @@
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentEvent } from "../shared/ipc";
 import { AgentService } from "./agent-service";
 import { BotStore } from "./bot-store";
 import type { BrowserHost } from "./browser-host";
 import { MailboxStore } from "./mailbox-store";
+import { testNodeExecutable, writeTestClaude } from "./test-executables";
 
 let root: string;
 let logPath: string;
@@ -293,6 +294,44 @@ describe.sequential("AgentService", () => {
     expect(["failed", "interrupted"]).toContain(service.listQueue("chief").deliveries[0]?.status);
   });
 
+  it("waits for a pending terminal write before shutdown completes", async () => {
+    process.env.OPENBOT_FAKE_AUTO_COMPLETE = "DONE";
+    const { store, mailbox } = stores();
+    service = new AgentService(store, mailbox, fakeBrowser());
+    await service.initialize();
+    let releaseWrite: () => void = () => undefined;
+    const pendingWrite = new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+    const original = mailbox.markTerminal.bind(mailbox);
+    const terminalWrite = vi.spyOn(mailbox, "markTerminal").mockImplementation(async (...args) => {
+      await pendingWrite;
+      return original(...args);
+    });
+    try {
+      await service.sendMessage({ botId: "chief", text: "Finish before shutdown" });
+      await waitFor(() => terminalWrite.mock.calls.length > 0);
+      let stopped = false;
+      const stopping = service.stop().then(() => {
+        stopped = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(stopped).toBe(false);
+      releaseWrite();
+      await stopping;
+      expect(service.listQueue("chief").deliveries[0]?.status).toBe("completed");
+      const restored = new MailboxStore(
+        join(root, "user-data"),
+        join(root, "home", "OpenBot", "Shared"),
+      );
+      await restored.initialize();
+      expect(restored.listQueue("chief").deliveries[0]?.status).toBe("completed");
+    } finally {
+      releaseWrite();
+      terminalWrite.mockRestore();
+    }
+  });
+
   it("compacts a pressured agent context before draining its next queued message", async () => {
     process.env.OPENBOT_FAKE_AUTO_COMPLETE = "DONE";
     process.env.OPENBOT_FAKE_CONTEXT_USAGE = "82000";
@@ -419,7 +458,9 @@ describe.sequential("AgentService", () => {
 
     const starts = (await protocolMessages()).filter((message) => message.method === "turn/start");
     const salesStart = starts.find((message) =>
-      String((message.params as Record<string, unknown>).cwd).endsWith("/sales-outbound"),
+      String((message.params as Record<string, unknown>).cwd)
+        .replaceAll("\\", "/")
+        .endsWith("/sales-outbound"),
     );
     const salesInput = (salesStart?.params as Record<string, unknown> | undefined)?.input as
       | Array<Record<string, unknown>>
@@ -796,21 +837,9 @@ process.stdin.on("data", (chunk) => {
     { mode: 0o700 },
   );
   await chmod(executable, 0o700);
-  return executable;
+  return testNodeExecutable(executable);
 }
 
 async function createFakeClaude(directory: string): Promise<string> {
-  const executable = join(directory, "claude");
-  await writeFile(
-    executable,
-    `#!/bin/sh
-if [ "$1" = "--version" ]; then
-  printf '%s\\n' '2.1.231 (Claude Code)'
-elif [ "$1" = "auth" ]; then
-  printf '%s' '{"loggedIn":true,"email":"claude@example.com","subscriptionType":"max"}'
-fi
-`,
-  );
-  await chmod(executable, 0o755);
-  return executable;
+  return writeTestClaude(join(directory, "claude"));
 }

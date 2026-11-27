@@ -1,11 +1,12 @@
 // @vitest-environment node
 
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { ClaudeAgentClient } from "./claude-client";
+import { writeTestClaude } from "./test-executables";
 
 let root: string | null = null;
 
@@ -17,16 +18,7 @@ afterEach(async () => {
 describe("ClaudeAgentClient", () => {
   it("streams a Claude SDK turn through the App Server event contract", async () => {
     root = await mkdtemp(join(tmpdir(), "openbot-claude-client-"));
-    const executable = join(root, "claude");
-    await writeFile(
-      executable,
-      `#!/bin/sh
-if [ "$1" = "auth" ]; then
-  printf '%s' '{"loggedIn":true,"email":"claude@example.com","subscriptionType":"max"}'
-fi
-`,
-    );
-    await chmod(executable, 0o755);
+    const executable = await writeTestClaude(join(root, "claude"));
 
     const output = new TestQueue<SDKMessage>();
     let prompt: AsyncIterable<SDKUserMessage> | null = null;

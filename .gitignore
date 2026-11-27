@@ -16,3 +16,6 @@ coverage/
 playwright-report/
 test-results/
 .openbot-browser-test/
+.alpha-tools/
+.alpha-runtime/
+docs/audit/*.log

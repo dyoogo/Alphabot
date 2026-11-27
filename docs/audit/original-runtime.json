@@ -1,0 +1,55 @@
+{
+  "status": "PASSED",
+  "scope": "Original first-launch screen and trusted IPC only; provider paths deliberately point to nonexistent fixture executables; no provider authentication or inference exercised",
+  "state": {
+    "title": "OpenBot",
+    "text": "OPENBOT SETUP\n\nChoose your provider\n\nNew agents will use this provider by default. Each agent can use a different provider later.\n\nDefault provider\nCodex\nNot installed\nClaude\nNot installed\n\nUsed for new agents. You can change it for each agent later.\n\nChoose a provider",
+    "setup": {
+      "completed": false,
+      "preferredProvider": null
+    },
+    "appInfo": {
+      "name": "Electron",
+      "version": "43.4.0",
+      "platform": "win32"
+    },
+    "bots": [],
+    "providerStatus": {
+      "phase": "blocked",
+      "cliVersion": null,
+      "auth": {
+        "kind": "unknown"
+      },
+      "providers": [
+        {
+          "id": "codex",
+          "state": "not-installed",
+          "version": null,
+          "message": "Codex CLI was not found. Install Codex, run `codex login`, then restart OpenBot."
+        },
+        {
+          "id": "claude",
+          "state": "not-installed",
+          "version": null,
+          "message": "Claude CLI was not found. Install Claude Code, run `claude auth login`, then restart OpenBot."
+        }
+      ],
+      "capabilities": {
+        "chat": "unavailable",
+        "browser": "ready",
+        "computerUse": "unavailable"
+      },
+      "message": "Codex CLI was not found. Install Codex, run `codex login`, then restart OpenBot. Claude CLI was not found. Install Claude Code, run `claude auth login`, then restart OpenBot.",
+      "fullAccess": true
+    },
+    "nodeExposed": false
+  },
+  "preferences": {
+    "sandbox": true,
+    "contextIsolation": true,
+    "nodeIntegration": false
+  },
+  "userData": "C:\\Users\\DIOGOM~1\\AppData\\Local\\Temp\\alpha-studio-original-CRbKcQ\\appData\\OpenBot Dev",
+  "requests": [],
+  "errors": []
+}

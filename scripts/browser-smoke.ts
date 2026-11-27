@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptsRoot = dirname(fileURLToPath(import.meta.url));
-const projectRoot = dirname(scriptsRoot);
 const outputRoot = await mkdtemp(join(tmpdir(), "openbot-browser-build-"));
 try {
   const outputPath = join(outputRoot, "browser-smoke.mjs");
@@ -19,7 +19,7 @@ try {
   ]);
   if (buildCode !== 0) throw new Error("Unable to build browser smoke test.");
 
-  const electron = join(projectRoot, "node_modules", ".bin", "electron");
+  const electron = createRequire(import.meta.url)("electron") as string;
   const exitCode = await run(electron, [outputPath]);
   if (exitCode !== 0) process.exitCode = exitCode;
 } finally {

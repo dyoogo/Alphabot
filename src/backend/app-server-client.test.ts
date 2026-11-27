@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CodexAppServerClient } from "./app-server-client";
+import { testNodeExecutable } from "./test-executables";
 
 const temporaryRoots: string[] = [];
 const clients: CodexAppServerClient[] = [];
@@ -103,5 +104,5 @@ process.stdin.on("data", (chunk) => {
     { mode: 0o700 },
   );
   await chmod(executable, 0o700);
-  return executable;
+  return testNodeExecutable(executable);
 }
