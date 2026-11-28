@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
 import {
@@ -11,15 +11,37 @@ import {
   Notification,
   type OpenDialogOptions,
   protocol,
+  safeStorage,
   session,
   shell,
   systemPreferences,
 } from "electron";
 import electronUpdater from "electron-updater";
 import { AgentService } from "../backend/agent-service";
+import { AUDIO_FILES } from "../backend/audio-runtime";
+import { AudioService } from "../backend/audio-service";
+import { AuditLog } from "../backend/audit-log";
 import { BotStore } from "../backend/bot-store";
+import { BrowserDemoRecorder } from "../backend/browser-demo";
 import { BrowserHost } from "../backend/browser-host";
+import { ExecutionGovernor } from "../backend/execution-governor";
 import { MailboxStore } from "../backend/mailbox-store";
+import { AlphaMcpServer, MCP_CONFIG_FILE, readMcpConfig } from "../backend/mcp-server";
+import { MobileServer } from "../backend/mobile-server";
+import { inspectProject } from "../backend/project-intelligence";
+import { ProjectStore } from "../backend/project-store";
+import { ProjectToolsStore } from "../backend/project-tools";
+import { executeDesktopProjectTools } from "../backend/project-tools-desktop";
+import { ProjectWorkStore } from "../backend/project-work";
+import {
+  parseWorktreeCommand,
+  projectWorktreeCommand,
+  projectWorktrees,
+} from "../backend/project-worktrees";
+import { RoutineService } from "../backend/routine-service";
+import { readSecurityConfig, SECURITY_CONFIG_FILE } from "../backend/security-policy";
+import { SkillStore } from "../backend/skill-store";
+import type { ProjectWorkCommand } from "../shared/ipc";
 import {
   type AgentEvent,
   type AgentProviderId,
@@ -30,6 +52,7 @@ import {
   type BrowserVisibilityInput,
   type CancelQueuedMessageInput,
   type CreateBotInput,
+  type EditQueuedMessageInput,
   type ExternalDestination,
   type ImportAttachmentsInput,
   type InterruptTurnInput,
@@ -38,11 +61,18 @@ import {
   isAvatarColor,
   isAvatarShape,
   isMessageReaction,
+  isProjectAutonomy,
+  isProjectBudget,
+  isProviderId,
   isReasoningEffort,
   type MacPermissionId,
   type MacPermissionsState,
   type OpenAttachmentInput,
+  providerOfModel,
   type RespondToPromptInput,
+  type RoutineAuthorizeInput,
+  type RoutineScriptId,
+  type RoutineStartInput,
   type SendMessageInput,
   type SetQueuePausedInput,
   type UpdateBotInput,
@@ -50,16 +80,18 @@ import {
 import { AgentInitializationGate } from "./agent-initialization";
 import { notificationForAgentEvent } from "./agent-notifications";
 import { exportDiagnostics, exportOpenBotData } from "./maintenance-service";
+import { MobileTunnel } from "./mobile-tunnel";
 import { readSetupState, writeSetupState } from "./setup-store";
+import { StartupDiagnostics } from "./startup-diagnostics";
 import { handleTrusted } from "./trusted-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import { supportsInstalledUpdates, UpdateService } from "./update-service";
 
 if (!app.isPackaged) {
-  app.setPath("userData", join(app.getPath("appData"), "OpenBot Dev"));
+  app.setPath("userData", join(app.getPath("appData"), "Alpha Studio AI Dev"));
 }
 app.enableSandbox();
-if (process.platform === "win32") app.setAppUserModelId("app.openbot.desktop");
+if (process.platform === "win32") app.setAppUserModelId("com.alphastudio.ai.preview");
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 protocol.registerSchemesAsPrivileged([
   {
@@ -75,8 +107,16 @@ protocol.registerSchemesAsPrivileged([
 let mainWindow: BrowserWindow | null = null;
 let browserHost: BrowserHost | null = null;
 let agentService: AgentService | null = null;
+let routineService: RoutineService | null = null;
+let workStore: ProjectWorkStore | null = null;
+let mobileServer: MobileServer | null = null;
+let audioService: AudioService | null = null;
+let projectTools: ProjectToolsStore | null = null;
+let mobileTunnel: MobileTunnel | null = null;
 let mailboxStore: MailboxStore | null = null;
 let updateService: UpdateService | null = null;
+let mcpServer: AlphaMcpServer | null = null;
+let diagnostics: StartupDiagnostics | null = null;
 let isQuitting = false;
 let shutdownStarted = false;
 
@@ -84,9 +124,7 @@ const SETUP_FILE = "openbot-setup-v2.json";
 const BROWSER_STATE_FILE = "openbot-browser-state-v1.json";
 
 const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string> = {
-  "agent-setup": "https://github.com/NorbertBodziony/openbot/blob/main/docs/TROUBLESHOOTING.md",
-  feedback: "https://x.com/intent/post?text=Feedback%20for%20OpenBot%20%40norbertbodziony%3A%20",
-  message: "https://x.com/norbertbodziony",
+  "agent-setup": "https://github.com/dyoogo/Alphabot#readme",
 };
 
 function configureContentSecurityPolicy(): void {
@@ -120,6 +158,7 @@ function registerIpcHandlers(
   updater: UpdateService,
   setupFile: string,
   initializeAgent: () => Promise<void>,
+  routines: RoutineService,
 ): void {
   handleTrusted(IPC_CHANNELS.getAppInfo, (): AppInfo => {
     const platform = process.platform;
@@ -141,7 +180,7 @@ function registerIpcHandlers(
     requestMacPermission(parseMacPermission(permission)),
   );
   handleTrusted(IPC_CHANNELS.openExternal, (destination: unknown) => {
-    if (destination !== "agent-setup" && destination !== "feedback" && destination !== "message") {
+    if (destination !== "agent-setup") {
       throw new Error("Unknown external destination.");
     }
     return shell.openExternal(EXTERNAL_DESTINATIONS[destination]);
@@ -174,6 +213,363 @@ function registerIpcHandlers(
   handleTrusted(IPC_CHANNELS.agentUpdateBot, (input: unknown) =>
     service.updateBot(parseUpdateBot(input)),
   );
+  const projectId = (value: unknown): string => {
+    if (typeof value !== "string" || !value || value.length > 200)
+      throw new Error("Invalid project id.");
+    return value;
+  };
+  handleTrusted(IPC_CHANNELS.routineInspect, (value: unknown) =>
+    routines.inspect(projectId(value)),
+  );
+  handleTrusted(IPC_CHANNELS.routineChooseRunner, async (value: unknown) => {
+    const id = projectId(value);
+    await routines.inspect(id);
+    const result = await dialog.showOpenDialog({
+      title: "Selecionar Bun instalado",
+      properties: ["openFile"],
+      ...(process.platform === "win32" ? { filters: [{ name: "Bun", extensions: ["exe"] }] } : {}),
+    });
+    if (!result.canceled && result.filePaths[0]) {
+      const path = result.filePaths[0];
+      if (!/(^|[\\/])bun(?:\.exe)?$/i.test(path))
+        throw new Error("Selecione o executável bun ou bun.exe.");
+      await routines.setRunner(id, path);
+    }
+  });
+  handleTrusted(IPC_CHANNELS.routineStart, async (value: unknown) => {
+    if (
+      !isObject(value) ||
+      typeof value.fingerprint !== "string" ||
+      value.fingerprint.length !== 64 ||
+      !Array.isArray(value.scripts) ||
+      !value.scripts.length ||
+      value.scripts.length > 4 ||
+      !value.scripts.every(
+        (id) => typeof id === "string" && ["lint", "typecheck", "test", "build"].includes(id),
+      ) ||
+      new Set(value.scripts).size !== value.scripts.length
+    )
+      throw new Error("Invalid routine request.");
+    const input: RoutineStartInput = {
+      projectId: projectId(value.projectId),
+      fingerprint: value.fingerprint,
+      scripts: value.scripts as RoutineScriptId[],
+    };
+    const inspection = await routines.inspect(input.projectId);
+    if (inspection.blocked) throw new Error("Projeto em planejamento: execução bloqueada.");
+    if (!inspection.runner || inspection.fingerprint !== input.fingerprint)
+      throw new Error("Revise os scripts e o Bun selecionado novamente.");
+    const steps = inspection.scripts.filter((step) => input.scripts.includes(step.id));
+    if (steps.length !== input.scripts.length)
+      throw new Error("Uma etapa selecionada não está disponível.");
+    const choice = await dialog.showMessageBox({
+      type: "question",
+      title: "Executar rotina local",
+      message: "Executar os scripts selecionados neste projeto?",
+      detail: [
+        inspection.folder,
+        inspection.runner,
+        ...steps.map((step) =>
+          [
+            step.before ? `pre: ${step.before}` : "",
+            `${step.id}: ${step.command}`,
+            step.after ? `post: ${step.after}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        ),
+        "Os scripts executam código do projeto com as permissões da sua conta. O app não consulta modelos, mas os scripts podem chamar serviços externos.",
+      ].join("\n\n"),
+      buttons: ["Cancelar", "Executar"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    return choice.response === 1 ? routines.start(input) : null;
+  });
+  handleTrusted(IPC_CHANNELS.routineAuthorize, async (value: unknown) => {
+    if (
+      !isObject(value) ||
+      typeof value.chiefBotId !== "string" ||
+      value.chiefBotId.length > 200 ||
+      typeof value.fingerprint !== "string" ||
+      !/^[a-f0-9]{64}$/i.test(value.fingerprint) ||
+      !Array.isArray(value.scripts) ||
+      !value.scripts.length ||
+      value.scripts.length > 4 ||
+      !value.scripts.every(
+        (id) => typeof id === "string" && ["lint", "typecheck", "test", "build"].includes(id),
+      ) ||
+      new Set(value.scripts).size !== value.scripts.length ||
+      !Number.isInteger(value.maxRunsPerHour) ||
+      Number(value.maxRunsPerHour) < 1 ||
+      Number(value.maxRunsPerHour) > 20
+    )
+      throw new Error("Invalid chief authorization.");
+    const input: RoutineAuthorizeInput = {
+      projectId: projectId(value.projectId),
+      chiefBotId: value.chiefBotId,
+      fingerprint: value.fingerprint,
+      scripts: value.scripts as RoutineScriptId[],
+      maxRunsPerHour: Number(value.maxRunsPerHour),
+    };
+    const chief = service
+      .listBots()
+      .find(
+        (bot) =>
+          bot.id === input.chiefBotId &&
+          bot.projectId === input.projectId &&
+          !bot.reportsTo &&
+          providerOfModel(bot.model) !== "opencode",
+      );
+    const inspection = await routines.inspect(input.projectId);
+    if (
+      !chief ||
+      inspection.blocked ||
+      !inspection.runner ||
+      inspection.fingerprint !== input.fingerprint
+    )
+      throw new Error("Revise o chefe, o projeto e os scripts novamente.");
+    const steps = inspection.scripts.filter((step) => input.scripts.includes(step.id));
+    if (steps.length !== input.scripts.length) throw new Error("Etapa indisponível.");
+    const result = await dialog.showMessageBox({
+      type: "question",
+      title: "Autorizar rotina do chefe",
+      message: `${chief.name} poderá executar esta rotina sem perguntar novamente.`,
+      detail: [
+        inspection.folder,
+        inspection.runner,
+        `Limite: ${input.maxRunsPerHour} execuções por hora`,
+        ...steps.map((step) =>
+          [
+            step.before ? `pre: ${step.before}` : "",
+            `${step.id}: ${step.command}`,
+            step.after ? `post: ${step.after}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        ),
+        "A autorização vale para este chefe, esta seleção e este executor. Alterar package.json ou o executor exige nova revisão. Você pode revogar em Atividade. Scripts executam código local com as permissões da sua conta e podem usar serviços externos.",
+      ].join("\n\n"),
+      buttons: ["Cancelar", "Autorizar"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (result.response !== 1) return;
+    await routines.authorize(input);
+    service.recordExternal("policy.updated", {
+      projectId: input.projectId,
+      chiefBotId: input.chiefBotId,
+      routineAuthorization: "granted",
+      fingerprint: input.fingerprint,
+      scripts: input.scripts,
+      maxRunsPerHour: input.maxRunsPerHour,
+    });
+  });
+  handleTrusted(IPC_CHANNELS.routineRevoke, async (value: unknown) => {
+    const id = projectId(value);
+    await routines.revoke(id);
+    service.recordExternal("policy.updated", { projectId: id, routineAuthorization: "revoked" });
+  });
+  handleTrusted(IPC_CHANNELS.routineCancel, (value: unknown) => routines.cancel(projectId(value)));
+  handleTrusted(IPC_CHANNELS.routineReadLog, (value: unknown) => {
+    if (
+      !isObject(value) ||
+      typeof value.runId !== "string" ||
+      value.runId.length > 100 ||
+      !["lint", "typecheck", "test", "build"].includes(String(value.stepId))
+    )
+      throw new Error("Invalid routine log.");
+    return routines.readLog(value.runId, value.stepId as RoutineScriptId);
+  });
+  const projectFor = (projectId: string) => {
+    const project = service.listProjects().find((item) => item.id === projectId);
+    if (!project) throw new Error("Unknown project.");
+    return project;
+  };
+  handleTrusted(IPC_CHANNELS.projectWorktrees, (projectId: unknown) =>
+    projectWorktrees(projectFor(requireString(projectId, "projectId"))),
+  );
+  // Worktree writes are serialized per project so two clicks cannot race on the same repository.
+  const worktreeLocks = new Map<string, Promise<unknown>>();
+  handleTrusted(IPC_CHANNELS.projectWorktreeCommand, (value: unknown) => {
+    const command = parseWorktreeCommand(value);
+    const project = projectFor(command.projectId);
+    const previous = worktreeLocks.get(project.id) ?? Promise.resolve();
+    const next = previous
+      .catch(() => undefined)
+      .then(() => projectWorktreeCommand(project, command));
+    worktreeLocks.set(project.id, next);
+    return next;
+  });
+  const inspections = new Map<string, Promise<unknown>>();
+  handleTrusted(IPC_CHANNELS.projectInspect, (projectId: unknown) => {
+    const id = requireString(projectId, "projectId");
+    const project = service.listProjects().find((item) => item.id === id);
+    if (!project) throw new Error("Unknown project.");
+    // One scan per project at a time; repeated clicks share the running scan.
+    const running = inspections.get(id);
+    if (running) return running;
+    const scan = inspectProject(project.folder).finally(() => inspections.delete(id));
+    inspections.set(id, scan);
+    return scan;
+  });
+  handleTrusted(IPC_CHANNELS.projectWork, (projectId: unknown) =>
+    service.projectWork(requireString(projectId, "projectId")),
+  );
+  handleTrusted(IPC_CHANNELS.projectTools, (id: unknown) =>
+    service.projectTools(requireString(id, "projectId")),
+  );
+  handleTrusted(IPC_CHANNELS.projectToolsCommand, (value: unknown) => {
+    if (!projectTools) throw Error("Project tools unavailable.");
+    return executeDesktopProjectTools(service, browser, projectTools, forwardAgentEvent, value);
+  });
+  handleTrusted(IPC_CHANNELS.projectWorkCommand, (input: unknown) =>
+    service.projectWorkCommand(input as ProjectWorkCommand),
+  );
+  handleTrusted(IPC_CHANNELS.mobileStatus, () => mobileServer?.status());
+  handleTrusted(IPC_CHANNELS.mobileStart, async (input: unknown) => {
+    if (
+      !input ||
+      typeof input !== "object" ||
+      !mobileServer ||
+      !("mode" in input) ||
+      (input.mode !== "relay" && input.mode !== "private")
+    )
+      throw new Error("Invalid mobile connection mode.");
+    if (mobileServer.status().running) return mobileServer.status();
+    if (input.mode === "relay") {
+      if (!mobileTunnel) throw new Error("Mobile relay is unavailable.");
+      try {
+        const origin = await mobileTunnel.start();
+        return await mobileServer.start(origin);
+      } catch (error) {
+        await mobileTunnel.stop();
+        throw error;
+      }
+    }
+    if (
+      !("origin" in input) ||
+      typeof input.origin !== "string" ||
+      input.origin.length > 300 ||
+      !new URL(input.origin).hostname.endsWith(".ts.net")
+    )
+      throw new Error("Enter a private HTTPS address.");
+    return mobileServer.start(input.origin);
+  });
+  handleTrusted(IPC_CHANNELS.mobilePair, (input: unknown) => {
+    if (
+      !mobileServer ||
+      !input ||
+      typeof input !== "object" ||
+      !("projectIds" in input) ||
+      !("canSend" in input)
+    )
+      throw new Error("Invalid pairing scope.");
+    return mobileServer.pair(input as { projectIds: string[]; canSend: boolean });
+  });
+  handleTrusted(IPC_CHANNELS.mobileRevoke, (id: unknown) =>
+    mobileServer?.revoke(requireString(id, "deviceId")),
+  );
+  handleTrusted(IPC_CHANNELS.mobileStop, async () => {
+    const status = await mobileServer?.stop();
+    await mobileTunnel?.stop();
+    return status;
+  });
+  handleTrusted(IPC_CHANNELS.agentListProjects, () => service.listProjects());
+  handleTrusted(IPC_CHANNELS.agentListSkills, () => service.listSkills());
+  handleTrusted(IPC_CHANNELS.agentListHiringActivity, (projectId: unknown) => {
+    if (typeof projectId !== "string" || !projectId || projectId.length > 200)
+      throw new Error("Invalid project id.");
+    return service.listHiringActivity(projectId);
+  });
+  handleTrusted(IPC_CHANNELS.agentSaveSkill, (input: unknown) => {
+    if (!isObject(input)) throw new Error("Invalid skill.");
+    const field = (key: string, max: number, required: boolean) => {
+      const value = input[key];
+      if (value === undefined && !required) return "";
+      if (typeof value !== "string" || value.length > max) throw new Error(`Invalid skill ${key}.`);
+      return value;
+    };
+    return service.saveSkill({
+      ...(typeof input.id === "string" && input.id ? { id: input.id } : {}),
+      name: field("name", 60, true),
+      description: field("description", 200, false),
+      content: field("content", 20_000, true),
+    });
+  });
+  handleTrusted(IPC_CHANNELS.agentDeleteSkill, (skillId: unknown) =>
+    service.deleteSkill(requireString(skillId, "skillId")),
+  );
+  handleTrusted(IPC_CHANNELS.agentCreateProject, async (input: unknown) => {
+    if (!isObject(input)) throw new Error("Invalid project request.");
+    const name = requireString(input.name, "name");
+    const options: OpenDialogOptions = {
+      title: name,
+      properties: ["openDirectory", "createDirectory", "promptToCreate"],
+    };
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+    const folder = result.canceled ? undefined : result.filePaths[0];
+    if (!folder) return null;
+    await mkdir(folder, { recursive: true });
+    return service.createProject(name, folder);
+  });
+  handleTrusted(IPC_CHANNELS.agentDeleteProject, async (projectId: unknown) => {
+    const id = requireString(projectId, "projectId");
+    await browser.stopProjectDemonstration(id);
+    forwardAgentEvent({ type: "demo-recording", projectId: id, active: false });
+    return service.deleteProject(id);
+  });
+  handleTrusted(IPC_CHANNELS.agentSetProjectAutonomy, (input: unknown) => {
+    if (!isObject(input) || !isProjectAutonomy(input.autonomy)) {
+      throw new Error("Invalid project mode.");
+    }
+    return service.setProjectAutonomy(requireString(input.projectId, "projectId"), input.autonomy);
+  });
+  handleTrusted(IPC_CHANNELS.agentSetProjectBudget, (input: unknown) => {
+    if (!isObject(input) || !isProjectBudget(input.budget))
+      throw new Error("Invalid project budget.");
+    return service.setProjectBudget(requireString(input.projectId, "projectId"), input.budget);
+  });
+  handleTrusted(IPC_CHANNELS.agentGetProjectUsage, (projectId: unknown) =>
+    service.projectUsage(requireString(projectId, "projectId")),
+  );
+  handleTrusted(IPC_CHANNELS.agentPlaceBot, (input: unknown) => {
+    if (!isObject(input)) throw new Error("Invalid placement request.");
+    const optional = (value: unknown, field: string) => {
+      if (value === null || value === undefined || value === "") return null;
+      return requireString(value, field);
+    };
+    return service.placeAgent({
+      botId: requireString(input.botId, "botId"),
+      projectId: optional(input.projectId, "projectId"),
+      reportsTo: optional(input.reportsTo, "reportsTo"),
+    });
+  });
+  handleTrusted(IPC_CHANNELS.agentChooseProjectFolder, async (botId: unknown) => {
+    const id = requireString(botId, "botId");
+    const options: OpenDialogOptions = {
+      title: "Alpha Studio AI",
+      properties: ["openDirectory", "createDirectory", "promptToCreate"],
+    };
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+    const folder = result.canceled ? undefined : result.filePaths[0];
+    if (!folder) return null;
+    await mkdir(folder, { recursive: true });
+    return service.addProjectFolder(id, folder);
+  });
+  handleTrusted(IPC_CHANNELS.agentRemoveProjectFolder, (input: unknown) => {
+    if (!isObject(input)) throw new Error("Invalid project folder request.");
+    return service.removeProjectFolder(
+      requireString(input.botId, "botId"),
+      requireString(input.path, "path"),
+    );
+  });
   handleTrusted(IPC_CHANNELS.agentDeleteBot, (botId: unknown) =>
     service.deleteBot(requireString(botId, "botId")),
   );
@@ -219,6 +615,22 @@ function registerIpcHandlers(
     const parsed = parseCancelQueuedMessage(input);
     return service.cancelQueuedMessage(parsed.botId, parsed.deliveryId);
   });
+  handleTrusted(IPC_CHANNELS.agentDeleteMessage, (input: unknown) => {
+    if (
+      !isObject(input) ||
+      typeof input.botId !== "string" ||
+      !input.botId ||
+      input.botId.length > 200 ||
+      typeof input.messageId !== "string" ||
+      !input.messageId ||
+      input.messageId.length > 1000
+    )
+      throw new Error("Invalid message deletion.");
+    return service.deleteMessage({ botId: input.botId, messageId: input.messageId });
+  });
+  handleTrusted(IPC_CHANNELS.agentEditQueuedMessage, (input: unknown) =>
+    service.editQueuedMessage(parseEditQueuedMessage(input)),
+  );
   handleTrusted(IPC_CHANNELS.agentSetQueuePaused, (input: unknown) => {
     const parsed = parseSetQueuePaused(input);
     return service.setQueuePaused(parsed.botId, parsed.paused);
@@ -362,10 +774,17 @@ if (!hasSingleInstanceLock) {
   void app
     .whenReady()
     .then(async () => {
+      diagnostics = new StartupDiagnostics(app.getPath("userData"));
+      diagnostics.start();
+      await diagnostics.startProfilerIfRequested();
+      const phase = (name: string) => diagnostics?.phase(name);
       configureContentSecurityPolicy();
+      phase("create-window");
       mainWindow = createWindow();
+      phase("bot-store");
       const store = new BotStore(app.getPath("userData"), homedir());
       await store.initialize();
+      phase("mailbox");
       mailboxStore = new MailboxStore(app.getPath("userData"), store.sharedRoot);
       await mailboxStore.initialize();
       configureApplicationProtocol();
@@ -375,9 +794,91 @@ if (!hasSingleInstanceLock) {
         store.downloadsRoot,
         join(app.getPath("userData"), BROWSER_STATE_FILE),
       );
+      phase("browser-restore");
       await browserHost.restore();
+      phase("security-audit-ledger");
       const setupFile = join(app.getPath("userData"), SETUP_FILE);
       const setupState = await readSetupState(setupFile);
+      const userData = app.getPath("userData");
+      // Agents are restricted unless security-policy.json opts a specific agent into full access.
+      const securityConfig = await readSecurityConfig(join(userData, SECURITY_CONFIG_FILE));
+      const audit = new AuditLog(join(userData, "audit"));
+      await audit.initialize();
+      const governor = new ExecutionGovernor(
+        join(userData, "usage-ledger.json"),
+        securityConfig.limits,
+      );
+      await governor.initialize();
+      const projects = new ProjectStore(userData);
+      await projects.initialize();
+      routineService = new RoutineService(
+        userData,
+        (id) => projects.get(id),
+        (projectId) => forwardAgentEvent({ type: "routine-changed", projectId }),
+        undefined,
+        (projectId, botId) =>
+          store
+            .list()
+            .some(
+              (bot) =>
+                bot.id === botId &&
+                bot.projectId === projectId &&
+                !bot.reportsTo &&
+                providerOfModel(bot.model) !== "opencode",
+            ),
+      );
+      await routineService.initialize();
+      workStore = new ProjectWorkStore(userData, (projectId) =>
+        forwardAgentEvent({ type: "work-changed", projectId }),
+      );
+      await workStore.initialize();
+      const skills = new SkillStore(userData);
+      await skills.initialize();
+      projectTools = new ProjectToolsStore(userData, {
+        project: (id) => projects.get(id),
+        bots: () => store.list(),
+        codec: {
+          seal: (text) => {
+            if (!safeStorage.isEncryptionAvailable())
+              throw Error("Secure OS credential storage unavailable.");
+            return safeStorage.encryptString(text).toString("base64");
+          },
+          open: (cipher) => {
+            if (!safeStorage.isEncryptionAvailable())
+              throw Error("Secure OS credential storage unavailable.");
+            return safeStorage.decryptString(Buffer.from(cipher, "base64"));
+          },
+        },
+        enqueue: (botId, text, key, authorized) => {
+          if (!agentService) throw Error("Agents unavailable.");
+          return agentService.sendExternalMessage({
+            botId,
+            text,
+            clientName: "User-configured project automation",
+            idempotencyKey: key,
+            authorized,
+          });
+        },
+        changed: (projectId) => forwardAgentEvent({ type: "tools-changed", projectId }),
+      });
+      await projectTools.initialize();
+      const tools = projectTools;
+      browserHost.setDemoRecorder(
+        new BrowserDemoRecorder(async (demo) => {
+          await tools.saveDemo(demo);
+          forwardAgentEvent({
+            type: "demo-recording",
+            projectId: demo.projectId,
+            active: demo.status === "recording",
+          });
+        }),
+      );
+      audit.record("app.started", { version: app.getVersion() });
+      audit.record("policy.loaded", {
+        allowedProjectRoots: securityConfig.allowedProjectRoots,
+        fullAccessBotIds: securityConfig.fullAccessBotIds,
+        limits: securityConfig.limits,
+      });
       agentService = new AgentService(
         store,
         mailboxStore,
@@ -385,8 +886,58 @@ if (!hasSingleInstanceLock) {
         readComputerUsePrerequisites,
         30_000,
         setupState.preferredProvider ?? "codex",
+        {
+          config: securityConfig,
+          configPath: join(userData, SECURITY_CONFIG_FILE),
+          homePath: homedir(),
+          audit,
+          governor,
+          projects,
+          skills,
+          routines: routineService,
+          work: workStore,
+          tools,
+          onPhase: phase,
+        },
       );
       const service = agentService;
+      await tools.start();
+      audioService = new AudioService(join(userData, "voice-temporary"), {
+        root: app.isPackaged
+          ? join(process.resourcesPath, "audio")
+          : join(app.getAppPath(), ".alpha-tools", "audio"),
+        files: AUDIO_FILES,
+        runner: "whisper-cli.exe",
+        model: "ggml-base.bin",
+        label: "Whisper base · CPU local",
+      });
+      const voice = audioService;
+      mobileServer = new MobileServer({
+        webhook: (id, headers, body) => tools.webhook(id, headers, body),
+        audioStatus: () => voice.status(),
+        transcribe: (bytes, signal) => voice.transcribe(bytes, signal),
+        downloadApk: () =>
+          readFile(
+            app.isPackaged
+              ? join(process.resourcesPath, "mobile", "AlphaStudio-Mobile-preview.apk")
+              : join(app.getAppPath(), ".alpha-tools", "mobile", "AlphaStudio-Mobile-preview.apk"),
+          ),
+        projects: () => service.listProjects(),
+        bots: () => service.listBots(),
+        work: (id) => service.projectWork(id),
+        queue: (id) => service.listQueue(id),
+        conversation: (id) => service.readConversation(id),
+        send: (id, text, key, authorized) => service.sendMobileMessage(id, text, key, authorized),
+      });
+      mobileTunnel = new MobileTunnel(
+        app.isPackaged
+          ? join(process.resourcesPath, "mobile", "cloudflared.exe")
+          : join(app.getAppPath(), ".alpha-tools", "mobile", "cloudflared.exe"),
+        join(userData, "mobile-relay-home"),
+        () => {
+          void mobileServer?.stop();
+        },
+      );
       const { autoUpdater } = electronUpdater;
       updateService = new UpdateService(autoUpdater, {
         currentVersion: app.getVersion(),
@@ -400,13 +951,28 @@ if (!hasSingleInstanceLock) {
       updateService.on("status", forwardUpdateStatus);
       updateService.start();
       const agentInitialization = new AgentInitializationGate(() => service.initialize());
-      registerIpcHandlers(service, mailboxStore, browserHost, updateService, setupFile, () =>
-        agentInitialization.start(),
+      registerIpcHandlers(
+        service,
+        mailboxStore,
+        browserHost,
+        updateService,
+        setupFile,
+        () => agentInitialization.start(),
+        routineService,
       );
       configureApplicationMenu(service, updateService);
+      phase("load-renderer");
       await loadRenderer(mainWindow);
+      phase("agents-initialize");
+      void agentInitialization
+        .start()
+        .then(() => diagnostics?.ready())
+        .catch(() => undefined);
       void agentInitialization.start().catch((error) => {
         console.error("Unable to initialize the local agent backend:", error);
+      });
+      void startMcpServer(service, () => agentInitialization.start()).catch((error) => {
+        console.error("Unable to start the local MCP server:", error);
       });
 
       app.on("activate", () => {
@@ -420,13 +986,50 @@ if (!hasSingleInstanceLock) {
     })
     .catch((error) => {
       const message = error instanceof Error ? error.message : String(error);
-      console.error("OpenBot failed to start:", error);
+      console.error("Alpha Studio AI failed to start:", error);
       dialog.showErrorBox(
-        "OpenBot couldn’t start",
+        "Alpha Studio AI couldn’t start",
         `${message}\n\nYour local data was not reset or overwritten. See the troubleshooting guide for recovery steps.`,
       );
       app.quit();
     });
+}
+
+async function startMcpServer(
+  service: AgentService,
+  ensureInitialized: () => Promise<void>,
+): Promise<void> {
+  const config = await readMcpConfig(join(app.getPath("userData"), MCP_CONFIG_FILE));
+  // Disabled by default: the user opts in by editing mcp-server.json in the data folder.
+  if (!config.enabled || shutdownStarted) return;
+  const server = new AlphaMcpServer(
+    {
+      listBots: () => service.listBots(),
+      listModels: () => service.listModels(),
+      createBot: (input) => service.createBot(input),
+      updateBot: (input) => service.updateBot(input),
+      readConversation: (botId) => service.readConversation(botId),
+      listQueue: (botId) => service.listQueue(botId),
+      readAudit: (filter) => service.readAudit(filter),
+      verifyAudit: () => service.verifyAudit(),
+      usageFor: (botId) => service.usageFor(botId),
+      listProjects: () => service.listProjects(),
+      listSkills: () => service.listSkills(),
+      saveSkill: (input) => service.saveSkill(input, "mcp"),
+      projectUsage: (projectId) => service.projectUsage(projectId),
+      placeAgent: (input) => service.placeAgent(input),
+      recordMcpCall: (tool, clientName, ok, botId) =>
+        service.recordExternal("mcp.call", { tool, client: clientName, ok }, botId),
+      sendExternalMessage: async (input) => {
+        await ensureInitialized();
+        return service.sendExternalMessage(input);
+      },
+    },
+    config,
+  );
+  await server.start();
+  mcpServer = server;
+  console.info(`Alpha Studio MCP server listening on http://127.0.0.1:${server.port}/mcp`);
 }
 
 function readComputerUsePrerequisites(): {
@@ -502,8 +1105,18 @@ async function prepareForShutdown(): Promise<void> {
   shutdownStarted = true;
   isQuitting = true;
   updateService?.stop();
+  await mobileServer?.stop();
+  await audioService?.stop();
+  await projectTools?.stop();
+  await mobileTunnel?.stop();
+  await (routineService?.close() ?? Promise.resolve()).catch((error) =>
+    console.error("Unable to close local routines:", error),
+  );
+  await (mcpServer?.stop() ?? Promise.resolve());
   await (browserHost?.destroy() ?? Promise.resolve());
   await (agentService?.stop() ?? Promise.resolve());
+  await workStore?.flush().catch(() => undefined);
+  await (diagnostics?.stop() ?? Promise.resolve());
 }
 
 function requireString(value: unknown, field: string): string {
@@ -559,9 +1172,23 @@ function parseCreateBot(value: unknown): CreateBotInput {
     if (typeof value[field] === "string") result[field] = value[field];
   }
   if (value.provider !== undefined) {
-    if (value.provider !== "codex" && value.provider !== "claude")
-      throw new Error("Unknown provider.");
+    if (!isProviderId(value.provider)) throw new Error("Unknown provider.");
     result.provider = value.provider;
+  }
+  if (value.avatarShape !== undefined) {
+    if (!isAvatarShape(value.avatarShape)) throw new Error("Invalid avatar shape.");
+    result.avatarShape = value.avatarShape;
+  }
+  if (value.avatarColor !== undefined) {
+    if (!isAvatarColor(value.avatarColor)) throw new Error("Invalid avatar color.");
+    result.avatarColor = value.avatarColor;
+  }
+  if (value.skillIds !== undefined) result.skillIds = parseSkillIds(value.skillIds);
+  for (const field of ["projectId", "reportsTo"] as const) {
+    const raw = value[field];
+    if (raw === undefined || raw === null || raw === "") continue;
+    if (typeof raw !== "string") throw new Error(`Invalid ${field}.`);
+    result[field] = raw;
   }
   if (value.model !== undefined) {
     if (!isAgentModel(value.model)) throw new Error("Invalid agent model.");
@@ -603,7 +1230,20 @@ function parseUpdateBot(value: unknown): UpdateBotInput {
     if (!isAvatarColor(value.avatarColor)) throw new Error("Invalid avatar color.");
     result.avatarColor = value.avatarColor;
   }
+  if (value.coordinatorOnly !== undefined) {
+    if (typeof value.coordinatorOnly !== "boolean")
+      throw new Error("Invalid coordinate-only value.");
+    result.coordinatorOnly = value.coordinatorOnly;
+  }
+  if (value.skillIds !== undefined) result.skillIds = parseSkillIds(value.skillIds);
   return result;
+}
+
+function parseSkillIds(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > 50 || !value.every((id) => typeof id === "string")) {
+    throw new Error("Invalid skill list.");
+  }
+  return value;
 }
 
 function parseImportAttachments(value: unknown): ImportAttachmentsInput {
@@ -642,6 +1282,23 @@ function parseCancelQueuedMessage(value: unknown): CancelQueuedMessageInput {
   return {
     botId: requireString(value.botId, "botId"),
     deliveryId: requireString(value.deliveryId, "deliveryId"),
+  };
+}
+
+function parseEditQueuedMessage(value: unknown): EditQueuedMessageInput {
+  if (
+    !isObject(value) ||
+    typeof value.text !== "string" ||
+    typeof value.expectedText !== "string" ||
+    value.text.length > 100_000 ||
+    value.expectedText.length > 100_000
+  )
+    throw new Error("Invalid queued message edit.");
+  return {
+    botId: requireString(value.botId, "botId"),
+    deliveryId: requireString(value.deliveryId, "deliveryId"),
+    text: value.text,
+    expectedText: value.expectedText,
   };
 }
 

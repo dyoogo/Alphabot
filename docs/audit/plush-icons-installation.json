@@ -1,0 +1,36 @@
+{
+  "executable": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-plush-20261127\\AlphaStudioAI.exe",
+  "sha256": "7EA28881DCF39498F462EF3BAA2CEAFA30800241045B3FAEC020A143CD5C16A8",
+  "asarSha256": "EC3A1D292B42CDA22300062BD9DAE8D3C42AD52352353FAD508CD5680AD856F0",
+  "verified": true,
+  "signed": false,
+  "plushAvatars": true,
+  "shortcuts": [
+    {
+      "shortcut": "C:\\Users\\DiogoMoura\\Desktop\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-project-queue-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-plush-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    },
+    {
+      "shortcut": "C:\\Users\\DiogoMoura\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-project-queue-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-plush-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    }
+  ],
+  "realAppRestarted": false,
+  "realDataEdited": false,
+  "activeDeliveryObserved": 1,
+  "queuedDeliveriesObserved": 15,
+  "rendererTests": 63,
+  "rendererTypecheckExit": 0,
+  "lintExit": 0,
+  "buildExit": 0,
+  "packageExit": 0,
+  "verifierExit": 0,
+  "visualAndMotionExit": 0,
+  "reducedMotionVerified": true,
+  "gallery": ".alpha-runtime/plush-gallery.png",
+  "creator": ".alpha-runtime/plush-creator.png"
+}

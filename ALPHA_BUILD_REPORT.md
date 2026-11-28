@@ -1,5 +1,11 @@
 # Alpha build report
 
+## Low-consumption team preview — 2026-11-26
+
+Full check, production build, Windows directory packaging and package verifier passed (exit 0). New Codex discovery supports the current user's Microsoft Store package registration. Unsigned preview: C:\Users\DiogoMoura\AppData\Local\AlphaStudioAI\Preview\0.1.11-low-consumption-20261126-2246\AlphaStudioAI.exe. Desktop shortcut updated; old installation preserved. SHA-256 F80A3F7A93E19891CBBE4EE7CB8614B9C27A5E901FF8CF81FA25BC06F7869244. Metadata, licenses, ASAR integrity, hardened fuses, launch and second instance verified under synthetic provider homes; real bots.json hash preserved.
+
+Offline user setup additionally created eight profiles and an independent local test repository/worktrees. These are local user data, not packaged fake/sample agents. Templates and reproducible setup script are tracked; generated lab/profile manifest ignored. No new dependencies, global configuration, inference or push. Evidence: docs/audit/low-consumption-installation.json, low-consumption-team.json and commands.jsonl.
+
 ## Agent teams and dynamic model discovery — 2026-11-26
 
 Implemented the user's requested per-agent setup: plus → Create new agent → template/name/specialty/instructions → Codex or Claude → Criar agente. Ten editable specialist templates plus Custom create inactive, real persisted profiles; saving does not start a provider or send a message. Repeated providers are allowed. New CreateBotInput is validated through trusted IPC/preload and stored with independent IDs/workspaces. Optional profileConfigured preserves older JSON records and avoids overwriting configured template instructions with generic onboarding. The global default provider is not changed by individual selections.

@@ -1,0 +1,49 @@
+{
+  "executable": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-hiring-notices-20261127\\AlphaStudioAI.exe",
+  "hashes": [
+    {
+      "file": "AlphaStudioAI.exe",
+      "source": "1DDB8BBD1763ADC7837C25293C410101CAB5B91622B7376AA3966F8B4E0DB3EC",
+      "installed": "1DDB8BBD1763ADC7837C25293C410101CAB5B91622B7376AA3966F8B4E0DB3EC"
+    },
+    {
+      "file": "resources\\app.asar",
+      "source": "35BB6446B785A6DCFC039F5084FB602E64465E79A686DC13B9642752334A20FB",
+      "installed": "35BB6446B785A6DCFC039F5084FB602E64465E79A686DC13B9642752334A20FB"
+    }
+  ],
+  "shortcuts": [
+    {
+      "path": "C:\\Users\\DiogoMoura\\Desktop\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-workspace-ux-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-hiring-notices-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    },
+    {
+      "path": "C:\\Users\\DiogoMoura\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-workspace-ux-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-hiring-notices-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    }
+  ],
+  "verified": true,
+  "signed": false,
+  "realAppRestarted": false,
+  "realDataEdited": false,
+  "providerTurns": 0,
+  "affectedTests": 105,
+  "affectedTestsExit": 0,
+  "finalServiceAndActivityTests": 37,
+  "finalTestsExit": 0,
+  "typesExit": 0,
+  "lintExit": 0,
+  "buildExit": 0,
+  "visualExit": 0,
+  "packageExit": 0,
+  "verifierExit": 0,
+  "fullCheckRerun": false,
+  "efficiencyRoutingImplemented": false,
+  "automaticHiringImplemented": false,
+  "skillsAdded": false,
+  "screenshot": ".alpha-runtime/hiring-notices.png"
+}

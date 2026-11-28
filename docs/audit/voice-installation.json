@@ -1,0 +1,60 @@
+{
+  "paidTurns": 0,
+  "hashes": [
+    {
+      "file": "AlphaStudioAI.exe",
+      "source": "58BA49896FFB70FD9B5CDAC78C2D3C96194A065CC9FC48DB24A1C59EFED1642D",
+      "installed": "58BA49896FFB70FD9B5CDAC78C2D3C96194A065CC9FC48DB24A1C59EFED1642D"
+    },
+    {
+      "file": "resources/app.asar",
+      "source": "FB44300B86F8E22BEBE91E6FB7AD58B20DFB85A77F799E9475FFCAC2E201285E",
+      "installed": "FB44300B86F8E22BEBE91E6FB7AD58B20DFB85A77F799E9475FFCAC2E201285E"
+    },
+    {
+      "file": "resources/mobile/AlphaStudio-Mobile-preview.apk",
+      "source": "A462256527EE6569C5F575B08203B11F3A9D53FD980BF1BB2C81D40B99BE5CC6",
+      "installed": "A462256527EE6569C5F575B08203B11F3A9D53FD980BF1BB2C81D40B99BE5CC6"
+    },
+    {
+      "file": "resources/audio/whisper-cli.exe",
+      "source": "95E3C0B0E778AD9499EB0125F97C1DCF437DD9EB4EA77050B043574F93C2631D",
+      "installed": "95E3C0B0E778AD9499EB0125F97C1DCF437DD9EB4EA77050B043574F93C2631D"
+    },
+    {
+      "file": "resources/audio/ggml-base.bin",
+      "source": "60ED5BC3DD14EEA856493D334349B405782DDCAF0028D4B5DF4088345FBA2EFE",
+      "installed": "60ED5BC3DD14EEA856493D334349B405782DDCAF0028D4B5DF4088345FBA2EFE"
+    }
+  ],
+  "tests": 163,
+  "shortcuts": [
+    {
+      "path": "C:\\Users\\DiogoMoura\\Desktop\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-chief-mobile-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-voice-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    },
+    {
+      "path": "C:\\Users\\DiogoMoura\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-chief-mobile-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-voice-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    }
+  ],
+  "installedAt": "2026-11-28T00:52:19.5192631Z",
+  "lintExit": 0,
+  "typecheckExit": 0,
+  "unitExit": 0,
+  "apkVersionCode": 2,
+  "apkExit": 0,
+  "verifierExit": 0,
+  "physicalAndroidTested": false,
+  "nativeExit": 0,
+  "packageExit": 0,
+  "actualAudioHTTPExit": 0,
+  "executable": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-voice-20261127\\AlphaStudioAI.exe",
+  "realUserAudioUsed": false,
+  "actualLocalCPUExit": 0,
+  "buildExit": 0
+}

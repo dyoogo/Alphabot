@@ -6,10 +6,20 @@ artifactName: AlphaStudioAI-Preview-${version}-${arch}.${ext}
 publish: null
 directories:
   output: dist/alpha-preview
+copyright: Copyright © 2026 Alpha Studio. Based on OpenBot (Apache-2.0); see NOTICE.
 extraMetadata:
   name: alpha-studio-ai
   productName: Alpha Studio AI
   description: Alpha Studio AI Development Center - development preview
+  author:
+    name: Alpha Studio
+    url: https://github.com/dyoogo/Alphabot
+  homepage: https://github.com/dyoogo/Alphabot#readme
+  repository:
+    type: git
+    url: git+https://github.com/dyoogo/Alphabot.git
+  bugs:
+    url: https://github.com/dyoogo/Alphabot/issues
 electronDist: node_modules/electron/dist
 files:
   - out/**/*
@@ -17,3 +27,20 @@ files:
   - LICENSE
   - NOTICE
   - THIRD_PARTY_NOTICES.md
+# Alpha Studio identity; the inherited OpenBot artwork in build/icon.* stays untouched.
+win:
+  icon: build/alpha/icon.ico
+mac:
+  icon: build/alpha/icon.svg
+
+# Base Electron licenses are inherited; avoid copying the same targets twice.
+extraResources:
+  - from: .alpha-tools/mobile
+    to: mobile
+  - from: .alpha-tools/audio
+    to: audio
+    filter:
+      - "*.dll"
+      - "whisper-cli.exe"
+      - "ggml-base.bin"
+      - "LICENSE-*.txt"

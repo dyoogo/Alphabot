@@ -13,8 +13,8 @@ import {
   isAgentModel,
   isAvatarColor,
   isAvatarShape,
-  isClaudeModel,
   isReasoningEffort,
+  providerOfModel,
   type UpdateBotInput,
 } from "../shared/ipc";
 import { isRecord } from "./protocol";
@@ -25,7 +25,11 @@ interface StoredState {
   version: 1;
   examplesInitialized: boolean;
   bots: StoredBot[];
+  /** Ids of agents the user deleted; they are never recreated implicitly. */
+  deletedBotIds?: string[];
 }
+
+const MAX_DELETED_IDS = 2_000;
 
 export const DEFAULT_AGENT_MODEL: AgentModelId = "gpt-5.6-luna";
 export const DEFAULT_REASONING_EFFORT: AgentReasoningEffort = "medium";
@@ -81,6 +85,13 @@ export class BotStore {
       input.description?.trim().slice(0, 2_000) ?? "",
     );
     record.profileConfigured = Boolean(input.description?.trim());
+    if (input.skillIds?.length) record.skillIds = [...new Set(input.skillIds)];
+    if (input.avatarShape !== undefined && isAvatarShape(input.avatarShape)) {
+      record.avatarShape = input.avatarShape;
+    }
+    if (input.avatarColor !== undefined && isAvatarColor(input.avatarColor)) {
+      record.avatarColor = input.avatarColor;
+    }
     if (input.model !== undefined) {
       if (!isAgentModel(input.model)) throw new Error("Invalid agent model.");
       record.model = input.model;
@@ -102,12 +113,23 @@ export class BotStore {
     if (input.description !== undefined) bot.description = input.description.trim().slice(0, 2_000);
     if (input.notifications !== undefined) bot.notifications = input.notifications;
     if (input.model !== undefined) {
-      if (isClaudeModel(input.model) !== isClaudeModel(bot.model)) bot.threadId = null;
+      if (providerOfModel(input.model) !== providerOfModel(bot.model)) bot.threadId = null;
       bot.model = input.model;
     }
     if (input.reasoningEffort !== undefined) bot.reasoningEffort = input.reasoningEffort;
     if (input.avatarShape !== undefined) bot.avatarShape = input.avatarShape;
     if (input.avatarColor !== undefined) bot.avatarColor = input.avatarColor;
+    if (input.coordinatorOnly !== undefined) bot.coordinatorOnly = input.coordinatorOnly === true;
+    // Callers validate project membership and hierarchy before storing them.
+    if (input.projectId !== undefined) bot.projectId = input.projectId;
+    if (input.skillIds !== undefined) bot.skillIds = [...new Set(input.skillIds)];
+    if (input.reportsTo !== undefined) bot.reportsTo = input.reportsTo;
+    if (input.projectRoots !== undefined) {
+      // Callers validate roots against the security policy; the store only keeps clean strings.
+      bot.projectRoots = [
+        ...new Set(input.projectRoots.filter((root) => typeof root === "string")),
+      ];
+    }
     bot.updatedAt = new Date().toISOString();
     await this.#persist();
     return { ...bot };
@@ -115,8 +137,20 @@ export class BotStore {
 
   async deleteBot(id: string): Promise<BotSummary> {
     const bot = this.#requireBot(id);
+    const index = this.#state.bots.findIndex((candidate) => candidate.id === id);
     this.#state.bots = this.#state.bots.filter((candidate) => candidate.id !== id);
-    await this.#persist();
+    this.#state.deletedBotIds = [...(this.#state.deletedBotIds ?? []), id].slice(-MAX_DELETED_IDS);
+    try {
+      await this.#persist();
+    } catch (error) {
+      if (!this.#state.bots.some((candidate) => candidate.id === id))
+        this.#state.bots.splice(index, 0, bot);
+      this.#state.deletedBotIds = this.#state.deletedBotIds?.filter(
+        (candidate) => candidate !== id,
+      );
+      await this.#persist().catch(() => undefined);
+      throw error;
+    }
     return { ...bot };
   }
 
@@ -126,6 +160,10 @@ export class BotStore {
     if (existing) {
       await mkdir(existing.workspacePath, { recursive: true, mode: 0o700 });
       return { ...existing };
+    }
+    if (this.#state.deletedBotIds?.includes(id)) {
+      // A stale screen or queued message must not bring back an agent the user deleted.
+      throw new Error("This agent was deleted.");
     }
 
     const record = this.#createRecord(id, name ?? titleFromId(id), role ?? "Local teammate");
@@ -160,7 +198,7 @@ export class BotStore {
         !parsed.bots.every(isStoredBot)
       ) {
         throw new Error(
-          "Agent state is corrupt or from a newer OpenBot version; refusing to overwrite it.",
+          "Agent state is corrupt or from a newer Alpha Studio version; refusing to overwrite it.",
         );
       }
 
@@ -168,7 +206,15 @@ export class BotStore {
       if (new Set(bots.map((bot) => bot.id)).size !== bots.length) {
         throw new Error("Agent state contains duplicate bot ids; refusing to overwrite it.");
       }
-      return { version: 1, examplesInitialized: parsed.examplesInitialized, bots };
+      const deletedBotIds = Array.isArray(parsed.deletedBotIds)
+        ? parsed.deletedBotIds.filter((id): id is string => typeof id === "string")
+        : [];
+      return {
+        version: 1,
+        examplesInitialized: parsed.examplesInitialized,
+        bots,
+        ...(deletedBotIds.length ? { deletedBotIds } : {}),
+      };
     } catch (error) {
       if (isRecord(error) && error.code === "ENOENT") {
         return { version: 1, examplesInitialized: false, bots: [] };
@@ -256,7 +302,19 @@ function isStoredBot(value: unknown): value is StoredBot {
     typeof value.preview === "string" &&
     (typeof value.updatedAt === "string" || value.updatedAt === null) &&
     isAvatarShape(value.avatarShape) &&
-    isAvatarColor(value.avatarColor)
+    isAvatarColor(value.avatarColor) &&
+    (value.coordinatorOnly === undefined || typeof value.coordinatorOnly === "boolean") &&
+    (value.projectId === undefined ||
+      value.projectId === null ||
+      typeof value.projectId === "string") &&
+    (value.reportsTo === undefined ||
+      value.reportsTo === null ||
+      typeof value.reportsTo === "string") &&
+    (value.skillIds === undefined ||
+      (Array.isArray(value.skillIds) && value.skillIds.every((id) => typeof id === "string"))) &&
+    (value.projectRoots === undefined ||
+      (Array.isArray(value.projectRoots) &&
+        value.projectRoots.every((root) => typeof root === "string")))
   );
 }
 

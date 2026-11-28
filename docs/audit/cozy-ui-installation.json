@@ -1,0 +1,46 @@
+{
+  "executable": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-cozy-ui-20261127\\AlphaStudioAI.exe",
+  "sha256": "3711BCAFB00496BCB1AE50EC1141CF20A1992DCE833E3F7234F6D2AAEC0D49B8",
+  "asarSha256": "63D6CA1894A9C413F1036944DED78BAB097E1560449EF3FF0C2499E59733105E",
+  "verified": true,
+  "signed": false,
+  "cozyRedesign": true,
+  "wallpaperModes": [
+    "studio",
+    "aurora",
+    "plain"
+  ],
+  "shortcuts": [
+    {
+      "shortcut": "C:\\Users\\DiogoMoura\\Desktop\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-furry-gaze-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-cozy-ui-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    },
+    {
+      "shortcut": "C:\\Users\\DiogoMoura\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-furry-gaze-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-cozy-ui-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    }
+  ],
+  "realAppRestarted": false,
+  "realDataEdited": false,
+  "runningDeliveries": 1,
+  "queuedDeliveries": 15,
+  "targetedTestsPassed": 69,
+  "typecheckExit": 0,
+  "lintExit": 0,
+  "buildExit": 0,
+  "packageExit": 0,
+  "verifierExit": 0,
+  "visualExit": 0,
+  "visualEvidence": ".alpha-runtime/cozy-visual.json",
+  "pictures": [
+    ".alpha-runtime/cozy-studio.png",
+    ".alpha-runtime/cozy-aurora.png",
+    ".alpha-runtime/cozy-appearance.png",
+    ".alpha-runtime/cozy-narrow.png",
+    ".alpha-runtime/cozy-wallpaper.png"
+  ]
+}

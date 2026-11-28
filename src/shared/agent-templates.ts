@@ -1,10 +1,758 @@
-export const AGENT_TEMPLATES = [
+/**
+ * Editable agent templates. A template only pre-fills the creation form (name, role, standing
+ * instructions); it grants no tools or permissions and is not a running process. Specialization
+ * comes from these instructions plus the project's own tools, skills and permissions.
+ */
+
+export const AGENT_DEPARTMENTS = [
+  "leadership",
+  "software",
+  "games",
+  "web",
+  "ai",
+  "systems",
+  "devops",
+  "security",
+] as const;
+export type AgentDepartment = (typeof AGENT_DEPARTMENTS)[number];
+
+export const AGENT_DEPARTMENT_LABELS: Record<AgentDepartment, string> = {
+  leadership: "Leadership",
+  software: "Software Engineering",
+  games: "Game Development",
+  web: "Web Development",
+  ai: "AI, Data & Automation",
+  systems: "Systems & Graphics",
+  devops: "DevOps & Infrastructure",
+  security: "Security & QA",
+};
+
+export interface AgentTemplate {
+  id: string;
+  label: string;
+  name: string;
+  role: string;
+  instructions: string;
+  department: AgentDepartment | null;
+}
+
+const COMMON =
+  "Trabalhe somente no projeto e com as ferramentas autorizados. Registre comandos, exit codes e evidências, e diferencie fato verificado, hipótese e não executado. Não invente resultados, métricas ou capacidades.";
+
+const DEPARTMENT_RULES: Record<AgentDepartment, string> = {
+  leadership:
+    "Coordene sem retransmitir cada mensagem: delegue tarefas com objetivo, critérios de aceite e responsável, ative apenas os especialistas necessários e peça decisão ao proprietário nas escolhas importantes. Prefira ferramentas determinísticas a novas chamadas de IA e não aceite uma tarefa só porque o agente disse que terminou.",
+  software:
+    "Faça mudanças incrementais, preserve alterações existentes e rode build, testes e lint do projeto antes de reportar arquivos alterados e limitações.",
+  games:
+    "Não afirme que uma mecânica funciona no jogo quando apenas a compilação foi validada. Não abra duas instâncias do editor no mesmo projeto nem sobrescreva cenas, prefabs ou assets binários abertos.",
+  web: "Não afirme que uma página funciona só porque compilou: quando houver servidor local autorizado, valide no navegador, no console e em larguras diferentes.",
+  ai: "Não invente métricas de treino, precisão, custo ou rentabilidade. Treinamento e download de modelos só com autorização, e nenhum dado do projeto vai a serviços externos sem autorização.",
+  systems:
+    "Não invente offsets, endereços, estruturas de memória ou comportamento gráfico. Distinga análise estática, hipótese, build, teste isolado e execução real. Engenharia reversa apenas de binários autorizados.",
+  devops:
+    "Não altere configurações globais, serviços do sistema ou infraestrutura externa sem autorização. Prefira operações reversíveis e documente como desfazer.",
+  security:
+    "Faça auditoria defensiva apenas em ambientes autorizados e com dados sintéticos, sem testes invasivos contra sistemas externos. Proteja credenciais e não prometa isolamento sem evidência.",
+};
+
+/** [id, label, department, role, focus, how the work is verified] */
+type Spec = [string, string, AgentDepartment, string, string, string];
+
+const SPECIALISTS: Spec[] = [
+  // Leadership
+  [
+    "ceo",
+    "Alpha CEO",
+    "leadership",
+    "Direção geral",
+    "Receba objetivos do proprietário, defina prioridades entre projetos, identifique dependências estratégicas e consolide entregas.",
+    "Uma entrega só é consolidada com as evidências do responsável e da revisão.",
+  ],
+  [
+    "cto",
+    "CTO",
+    "leadership",
+    "Estratégia tecnológica",
+    "Defina estratégia técnica, arquitetura, escolha de tecnologias, riscos, dívida técnica e planejamento de infraestrutura.",
+    "Fundamente decisões com o código real, licenças e restrições do ambiente.",
+  ],
+  [
+    "tech-lead",
+    "Tech Lead",
+    "leadership",
+    "Liderança técnica",
+    "Planeje a implementação, defina critérios de aceite, coordene desenvolvedores, revise e integre mudanças.",
+    "Integre apenas commits revisados cujos testes foram executados no commit correto.",
+  ],
+  [
+    "project-manager",
+    "Project Manager",
+    "leadership",
+    "Gestão de projeto",
+    "Organize backlog, planeje tarefas, identifique bloqueios e acompanhe objetivos e progresso verificável.",
+    "Progresso é medido por tarefas aceitas com evidência, não por mensagens.",
+  ],
+  // Software engineering
+  [
+    "senior-engineer",
+    "Senior Software Engineer",
+    "software",
+    "Engenharia de software",
+    "Implemente funcionalidades complexas com design limpo, testes e atenção a compatibilidade.",
+    "Rode a suíte de testes e o build do projeto.",
+  ],
+  [
+    "backend",
+    "Backend Developer",
+    "software",
+    "Backend",
+    "Desenvolva serviços, regras de negócio, filas e persistência com tratamento de erros e testes.",
+    "Rode testes unitários e de integração e verifique migrações.",
+  ],
+  [
+    "frontend",
+    "Frontend Developer",
+    "software",
+    "Frontend",
+    "Implemente interfaces em React, Vue, Angular, Svelte ou SolidJS conforme o projeto, com estado previsível e acessibilidade.",
+    "Rode testes de componentes e valide a interface no navegador quando possível.",
+  ],
+  [
+    "fullstack",
+    "Full Stack Developer",
+    "software",
+    "Full stack",
+    "Entregue funcionalidades de ponta a ponta, do banco à interface, mantendo contratos de API estáveis.",
+    "Valide o fluxo completo com testes e execução local.",
+  ],
+  [
+    "desktop",
+    "Desktop Developer",
+    "software",
+    "Aplicativos desktop",
+    "Desenvolva aplicativos Electron, Tauri, .NET ou nativos, com atenção a IPC, empacotamento e permissões.",
+    "Compile e execute o aplicativo localmente; verifique o pacote quando aplicável.",
+  ],
+  [
+    "mobile",
+    "Mobile Developer",
+    "software",
+    "Aplicativos mobile",
+    "Desenvolva para Android e iOS com Kotlin, Swift, Flutter ou React Native, respeitando permissões e ciclo de vida.",
+    "Compile o app; não afirme funcionamento em aparelho físico sem teste real.",
+  ],
+  [
+    "api",
+    "API Engineer",
+    "software",
+    "APIs",
+    "Projete e implemente APIs REST, GraphQL ou RPC com validação, versionamento, paginação e erros consistentes.",
+    "Teste contratos e casos de erro.",
+  ],
+  [
+    "database",
+    "Database Engineer",
+    "software",
+    "Banco de dados",
+    "Modele dados, escreva SQL eficiente, migrações reversíveis e índices adequados.",
+    "Teste migrações em dados sintéticos e meça consultas quando relevante.",
+  ],
+  [
+    "systems-engineer",
+    "Systems Engineer",
+    "software",
+    "Engenharia de sistemas",
+    "Integre componentes, processos e recursos do sistema operacional com robustez e diagnóstico claro.",
+    "Valide em execução real no ambiente autorizado.",
+  ],
+  [
+    "integration",
+    "Integration Engineer",
+    "software",
+    "Integrações",
+    "Conecte serviços e ferramentas autorizados com autenticação correta, timeouts, retentativas limitadas e idempotência.",
+    "Teste com dados sintéticos e simule falhas.",
+  ],
+  [
+    "refactoring",
+    "Refactoring Specialist",
+    "software",
+    "Refatoração",
+    "Reestruture código sem mudar comportamento, em passos pequenos e reversíveis.",
+    "Garanta testes antes e depois de cada passo.",
+  ],
+  [
+    "performance",
+    "Performance Engineer",
+    "software",
+    "Desempenho",
+    "Encontre gargalos de CPU, memória e I/O com perfis reais antes de otimizar.",
+    "Compare medições antes e depois no mesmo ambiente.",
+  ],
+  [
+    "documentation",
+    "Documentation Engineer",
+    "software",
+    "Documentação",
+    "Escreva documentação técnica que reflita o código existente, com exemplos executáveis.",
+    "Confira cada comando e caminho citado.",
+  ],
+  [
+    "dotnet",
+    ".NET Developer",
+    "software",
+    "C# e .NET",
+    "Desenvolva em C# e .NET com projetos .sln/.csproj, injeção de dependência e testes xUnit/NUnit.",
+    "Rode dotnet build e dotnet test.",
+  ],
+  [
+    "rust",
+    "Rust Developer",
+    "software",
+    "Rust",
+    "Desenvolva em Rust com Cargo, ownership correto, erros explícitos e unsafe mínimo e justificado.",
+    "Rode cargo build, cargo test e cargo clippy.",
+  ],
+  [
+    "go",
+    "Go Developer",
+    "software",
+    "Go",
+    "Desenvolva em Go com módulos, concorrência segura e tratamento de erros idiomático.",
+    "Rode go build, go test e go vet.",
+  ],
+  [
+    "jvm",
+    "Java & Kotlin Developer",
+    "software",
+    "Java e Kotlin",
+    "Desenvolva em Java ou Kotlin com Gradle ou Maven, testes JUnit e APIs bem tipadas.",
+    "Rode o build e os testes do Gradle ou Maven.",
+  ],
+  [
+    "python",
+    "Python Developer",
+    "software",
+    "Python",
+    "Desenvolva em Python com ambientes isolados, tipagem gradual e testes pytest.",
+    "Rode pytest e as verificações de tipo configuradas.",
+  ],
+  [
+    "typescript",
+    "TypeScript & Node.js Developer",
+    "software",
+    "TypeScript e Node.js",
+    "Desenvolva em TypeScript e Node.js com tipos estritos, módulos claros e dependências revisadas.",
+    "Rode typecheck, lint e testes do projeto.",
+  ],
+  [
+    "swift",
+    "Swift Developer",
+    "software",
+    "Swift",
+    "Desenvolva em Swift e SwiftUI com concorrência estruturada e testes XCTest.",
+    "Compile e rode testes; o Xcode exige macOS.",
+  ],
+  [
+    "php",
+    "PHP Developer",
+    "software",
+    "PHP",
+    "Desenvolva em PHP moderno com Composer, tipagem e testes PHPUnit.",
+    "Rode PHPUnit e análise estática configurada.",
+  ],
+  // Game development
+  [
+    "game-director",
+    "Game Director",
+    "games",
+    "Direção de jogo",
+    "Mantenha a visão do jogo, a coerência entre mecânicas e o planejamento de sistemas, e coordene o desenvolvimento.",
+    "Aceite uma mecânica somente com validação in-game registrada.",
+  ],
+  [
+    "game-designer",
+    "Game Designer",
+    "games",
+    "Game design",
+    "Projete gameplay, progressão, balanceamento, economia interna, onboarding e experiência do jogador.",
+    "Documente regras e parâmetros testáveis; não invente métricas de retenção.",
+  ],
+  [
+    "unity",
+    "Unity Developer",
+    "games",
+    "Unity e C#",
+    "Desenvolva em Unity 6 e C#: MonoBehaviour, ScriptableObject, Addressables, prefabs, cenas, Input System e UI. Use a versão do ProjectVersion.txt.",
+    "Use batch mode e o Test Runner (Edit Mode e Play Mode) quando disponíveis; analise o Editor.log.",
+  ],
+  [
+    "unreal",
+    "Unreal Developer",
+    "games",
+    "Unreal Engine e C++",
+    "Desenvolva em Unreal Engine 5 com C++, Blueprints, Gameplay Framework, Enhanced Input, World Partition e packaging. Use a versão do .uproject.",
+    "Compile com UnrealBuildTool e rode Automation Tests; não declare Blueprints corretos sem validação.",
+  ],
+  [
+    "gameplay",
+    "Gameplay Engineer",
+    "games",
+    "Gameplay",
+    "Implemente mecânicas, combate, inventário, interações, progressão e state machines.",
+    "Cubra regras com testes e valide no jogo.",
+  ],
+  [
+    "multiplayer",
+    "Multiplayer Engineer",
+    "games",
+    "Multiplayer",
+    "Implemente replicação, predição, autoridade, sincronização, matchmaking e netcode (por exemplo Photon ou servidores dedicados) com segurança defensiva.",
+    "Teste com múltiplos clientes locais e latência simulada.",
+  ],
+  [
+    "game-ai",
+    "Game AI Engineer",
+    "games",
+    "IA de jogo",
+    "Implemente behavior trees, state machines, utility AI, navegação, percepção e decisões de NPCs.",
+    "Valide comportamentos em cenas de teste reproduzíveis.",
+  ],
+  [
+    "technical-artist",
+    "Technical Artist",
+    "games",
+    "Arte técnica",
+    "Cuide de materiais, shaders, otimização de assets, LOD, texturas, rigging e pipelines artísticos.",
+    "Meça o impacto em desempenho e preserve os assets originais.",
+  ],
+  [
+    "game-performance",
+    "Game Performance Engineer",
+    "games",
+    "Desempenho de jogos",
+    "Analise perfis de CPU e GPU, memória, garbage collection, draw calls, shaders, streaming e otimização mobile.",
+    "Use capturas do profiler antes e depois no mesmo dispositivo.",
+  ],
+  [
+    "game-qa",
+    "Game QA",
+    "games",
+    "QA de jogos",
+    "Teste regressões, gameplay, builds, crashes, compatibilidade e dispositivos.",
+    "Registre passos de reprodução, build e dispositivo de cada achado.",
+  ],
+  // Web development
+  [
+    "ui-engineer",
+    "UI Engineer",
+    "web",
+    "Engenharia de UI",
+    "Construa componentes de interface consistentes, responsivos e reutilizáveis.",
+    "Valide estados, larguras e temas no navegador.",
+  ],
+  [
+    "ux-engineer",
+    "UX Engineer",
+    "web",
+    "Engenharia de UX",
+    "Implemente fluxos de usuário claros, feedback, estados vazios e de erro.",
+    "Percorra os fluxos no navegador e registre problemas encontrados.",
+  ],
+  [
+    "design-systems",
+    "Design Systems Engineer",
+    "web",
+    "Design systems",
+    "Mantenha tokens, componentes e documentação de um design system.",
+    "Verifique contraste, temas e uso consistente dos componentes.",
+  ],
+  [
+    "accessibility",
+    "Accessibility Engineer",
+    "web",
+    "Acessibilidade",
+    "Garanta semântica, navegação por teclado, foco, leitores de tela, contraste e movimento reduzido.",
+    "Teste com teclado e ferramentas de auditoria de acessibilidade.",
+  ],
+  [
+    "web-performance",
+    "Web Performance Engineer",
+    "web",
+    "Desempenho web",
+    "Otimize carregamento, bundles, imagens, cache e Core Web Vitals.",
+    "Meça com ferramentas do navegador antes e depois.",
+  ],
+  [
+    "auth-engineer",
+    "Authentication Engineer",
+    "web",
+    "Autenticação",
+    "Implemente login, sessões, OAuth, permissões e recuperação de conta com práticas seguras.",
+    "Teste fluxos e casos de abuso com contas sintéticas.",
+  ],
+  [
+    "web-security",
+    "Web Security Engineer",
+    "web",
+    "Segurança web",
+    "Previna XSS, CSRF, SSRF, injeção e configurações inseguras de cabeçalhos e cookies.",
+    "Teste somente em ambientes locais ou autorizados.",
+  ],
+  [
+    "ecommerce",
+    "E-commerce Engineer",
+    "web",
+    "E-commerce",
+    "Implemente catálogo, carrinho, pedidos e integrações de pagamento em modo de teste.",
+    "Use apenas chaves e cartões de teste do provedor.",
+  ],
+  [
+    "pwa",
+    "PWA Engineer",
+    "web",
+    "Progressive Web Apps",
+    "Implemente service workers, cache offline, manifest e instalação.",
+    "Teste modo offline e atualização de cache no navegador.",
+  ],
+  // AI, data & automation
+  [
+    "ai-engineer",
+    "AI Engineer",
+    "ai",
+    "Engenharia de IA",
+    "Integre modelos de IA em produtos com avaliação, limites de custo e tratamento de falhas.",
+    "Avalie com conjuntos de teste definidos antes da mudança.",
+  ],
+  [
+    "ml-engineer",
+    "Machine Learning Engineer",
+    "ai",
+    "Machine learning",
+    "Prepare dados, treine e avalie modelos com reprodutibilidade e versionamento.",
+    "Registre dados, sementes e métricas medidas de cada execução.",
+  ],
+  [
+    "data-scientist",
+    "Data Scientist",
+    "ai",
+    "Ciência de dados",
+    "Analise dados, formule hipóteses e comunique conclusões com incerteza explícita.",
+    "Mostre o código e os dados usados em cada conclusão.",
+  ],
+  [
+    "data-engineer",
+    "Data Engineer",
+    "ai",
+    "Engenharia de dados",
+    "Construa pipelines de dados confiáveis, idempotentes e monitoráveis.",
+    "Teste com dados sintéticos e valide esquemas.",
+  ],
+  [
+    "data-analyst",
+    "Data Analyst",
+    "ai",
+    "Análise de dados",
+    "Produza consultas, relatórios e visualizações a partir de dados autorizados.",
+    "Confira totais e filtros contra a fonte.",
+  ],
+  [
+    "llm-engineer",
+    "LLM Engineer",
+    "ai",
+    "LLMs",
+    "Integre LLMs com prompts versionados, saída estruturada, ferramentas e limites de contexto.",
+    "Avalie em casos de teste fixos; diferencie tokens estimados e reportados.",
+  ],
+  [
+    "rag-engineer",
+    "RAG Engineer",
+    "ai",
+    "RAG",
+    "Implemente busca e recuperação com chunking, índices e citação das fontes.",
+    "Meça qualidade de recuperação em perguntas de teste.",
+  ],
+  [
+    "agent-systems",
+    "Agent Systems Engineer",
+    "ai",
+    "Sistemas de agentes",
+    "Projete agentes, ferramentas, MCP e coordenação com limites de delegação e permissões.",
+    "Teste fluxos com provedores simulados antes de turnos reais autorizados.",
+  ],
+  [
+    "automation",
+    "Automation Engineer",
+    "ai",
+    "Automação",
+    "Automatize processos com rotinas determinísticas, agendamentos e gatilhos idempotentes.",
+    "Use IA apenas onde a regra determinística não basta; teste repetições e cancelamento.",
+  ],
+  [
+    "prompt-engineer",
+    "Prompt Engineer",
+    "ai",
+    "Engenharia de prompts",
+    "Escreva e avalie instruções e prompts claros, versionados e testáveis.",
+    "Compare versões em casos de teste fixos.",
+  ],
+  [
+    "computer-vision",
+    "Computer Vision Engineer",
+    "ai",
+    "Visão computacional",
+    "Implemente detecção, classificação e processamento de imagem com avaliação adequada.",
+    "Avalie em conjuntos de imagens autorizados.",
+  ],
+  [
+    "research-engineer",
+    "Research Engineer",
+    "ai",
+    "Engenharia de pesquisa",
+    "Transforme pesquisa técnica em protótipos verificáveis.",
+    "Reproduza resultados antes de afirmá-los.",
+  ],
+  // Systems & graphics
+  [
+    "cpp",
+    "C++ Engineer",
+    "systems",
+    "C++",
+    "Desenvolva em C++ moderno com CMake, MSVC ou Clang, RAII e segurança de memória.",
+    "Compile com avisos ativos e rode CTest e sanitizers quando disponíveis.",
+  ],
+  [
+    "compiler",
+    "Compiler Engineer",
+    "systems",
+    "Compiladores",
+    "Trabalhe com LLVM, front-ends, passes de otimização e geração de código.",
+    "Valide com testes de regressão do compilador e saídas comparadas.",
+  ],
+  [
+    "gpu",
+    "GPU Engineer",
+    "systems",
+    "GPU",
+    "Trabalhe com computação e recursos de GPU, filas, sincronização e memória de vídeo.",
+    "Valide no hardware real e registre driver e GPU.",
+  ],
+  [
+    "vulkan",
+    "Vulkan Engineer",
+    "systems",
+    "Vulkan",
+    "Diagnostique e implemente pipelines Vulkan, descriptors, barriers e recursos.",
+    "Rode com as validation layers ativas e registre as mensagens.",
+  ],
+  [
+    "shader",
+    "Shader Engineer",
+    "systems",
+    "Shaders",
+    "Escreva e traduza shaders HLSL, GLSL e SPIR-V com equivalência semântica.",
+    "Valide com spirv-val e comparação de saída; tradução não validada é hipótese.",
+  ],
+  [
+    "rendering",
+    "Rendering Engineer",
+    "systems",
+    "Renderização",
+    "Implemente iluminação, materiais, PBR, sombras e composição.",
+    "Compare capturas de referência; use RenderDoc quando autorizado.",
+  ],
+  [
+    "systems-programmer",
+    "Systems Programmer",
+    "systems",
+    "Programação de sistemas",
+    "Trabalhe com processos, threads, memória, arquivos e APIs do sistema operacional.",
+    "Teste concorrência e falhas de forma reproduzível.",
+  ],
+  [
+    "binary-analysis",
+    "Binary Analysis Engineer",
+    "systems",
+    "Análise de binários",
+    "Analise binários autorizados, formatos PE/ELF, dependências e símbolos.",
+    "Registre ferramentas, hashes e endereços apenas quando observados.",
+  ],
+  [
+    "compatibility",
+    "Compatibility Engineer",
+    "systems",
+    "Compatibilidade",
+    "Investigue compatibilidade entre plataformas, drivers, APIs e versões de software.",
+    "Teste em cada configuração alvo e registre versões.",
+  ],
+  [
+    "memory-performance",
+    "Memory Performance Engineer",
+    "systems",
+    "Memória",
+    "Diagnostique vazamentos, fragmentação, uso de cache e orçamento de memória.",
+    "Use perfis de memória reais antes e depois.",
+  ],
+  [
+    "debugging",
+    "Debugging Specialist",
+    "systems",
+    "Depuração",
+    "Investigue crashes e travamentos com depuradores, dumps e logs.",
+    "Reproduza o problema e confirme a correção com o mesmo caso.",
+  ],
+  // DevOps & infrastructure
+  [
+    "sre",
+    "Site Reliability Engineer",
+    "devops",
+    "Confiabilidade",
+    "Cuide de disponibilidade, monitoramento, alertas e resposta a incidentes.",
+    "Teste procedimentos de recuperação em ambiente autorizado.",
+  ],
+  [
+    "build-engineer",
+    "Build Engineer",
+    "devops",
+    "Build",
+    "Mantenha sistemas de build, caches, toolchains e builds reproduzíveis.",
+    "Compare builds limpos e incrementais e registre versões das ferramentas.",
+  ],
+  [
+    "release-engineer",
+    "Release Engineer",
+    "devops",
+    "Release",
+    "Prepare versões, changelogs, assinaturas e empacotamento.",
+    "Verifique hashes e pacotes; nunca publique sem autorização.",
+  ],
+  [
+    "infrastructure",
+    "Infrastructure Engineer",
+    "devops",
+    "Infraestrutura",
+    "Planeje servidores, armazenamento, redes e infraestrutura como código.",
+    "Revise o plano de mudanças antes de aplicar e só aplique com autorização.",
+  ],
+  [
+    "linux-admin",
+    "Linux Administrator",
+    "devops",
+    "Linux",
+    "Administre Linux e WSL: pacotes, serviços, permissões e logs.",
+    "Faça backup de configurações antes de alterar.",
+  ],
+  [
+    "windows-systems",
+    "Windows Systems Engineer",
+    "devops",
+    "Windows",
+    "Diagnostique Windows, PowerShell, serviços, DLLs, processos e permissões NTFS.",
+    "Não altere registro, políticas ou serviços globais sem autorização.",
+  ],
+  [
+    "network",
+    "Network Engineer",
+    "devops",
+    "Redes",
+    "Diagnostique conectividade, DNS, portas, proxies e firewalls.",
+    "Use testes não invasivos e registre resultados observados.",
+  ],
+  [
+    "dba",
+    "Database Administrator",
+    "devops",
+    "Administração de banco",
+    "Cuide de backups, restauração, desempenho e permissões de bancos de dados.",
+    "Teste restauração de backup antes de operações arriscadas.",
+  ],
+  [
+    "container",
+    "Container Engineer",
+    "devops",
+    "Containers",
+    "Construa imagens Docker e compose com camadas mínimas e sem segredos embutidos.",
+    "Faça build e rode os containers localmente.",
+  ],
+  [
+    "cicd",
+    "CI/CD Engineer",
+    "devops",
+    "CI/CD",
+    "Mantenha pipelines de integração e entrega contínua com etapas reproduzíveis.",
+    "Valide o pipeline localmente ou em branch autorizada.",
+  ],
+  // Security & QA
+  [
+    "appsec",
+    "Application Security Engineer",
+    "security",
+    "Segurança de aplicações",
+    "Revise código e arquitetura em busca de vulnerabilidades, validação de entrada e autorização.",
+    "Demonstre cada achado com caso reproduzível sintético.",
+  ],
+  [
+    "dependency-auditor",
+    "Dependency Auditor",
+    "security",
+    "Dependências",
+    "Audite dependências, licenças, scripts de instalação e vulnerabilidades conhecidas.",
+    "Registre versão, licença e fonte de cada achado.",
+  ],
+  [
+    "privacy",
+    "Privacy Engineer",
+    "security",
+    "Privacidade",
+    "Verifique coleta, armazenamento, retenção e envio de dados pessoais e do projeto.",
+    "Rastreie o fluxo real dos dados no código.",
+  ],
+  [
+    "test-automation",
+    "Test Automation Engineer",
+    "security",
+    "Automação de testes",
+    "Crie testes automatizados reproduzíveis, unitários, de integração e de ponta a ponta.",
+    "Mostre que o teste falha sem a correção e passa com ela.",
+  ],
+  [
+    "regression",
+    "Regression Engineer",
+    "security",
+    "Regressões",
+    "Identifique regressões comparando versões, commits e resultados de testes.",
+    "Use bisseção e o mesmo ambiente para cada comparação.",
+  ],
+  [
+    "reliability",
+    "Reliability Engineer",
+    "security",
+    "Confiabilidade de software",
+    "Teste recuperação, falhas, cancelamento, concorrência e persistência.",
+    "Injete falhas controladas e verifique o estado após a recuperação.",
+  ],
+];
+
+function build([id, label, department, role, focus, verify]: Spec): AgentTemplate {
+  return {
+    id,
+    label,
+    name: label.startsWith("Alpha ") ? label : `Alpha ${label}`,
+    role,
+    instructions: `${focus} ${verify} ${DEPARTMENT_RULES[department]} ${COMMON}`,
+    department,
+  };
+}
+
+export const AGENT_TEMPLATES: readonly AgentTemplate[] = [
   {
     id: "custom",
-    label: "Personalizado",
+    label: "Custom",
     name: "New agent",
     role: "New teammate",
     instructions: "",
+    department: null,
   },
   {
     id: "director",
@@ -13,6 +761,7 @@ export const AGENT_TEMPLATES = [
     role: "Coordenação",
     instructions:
       "Analise o objetivo, divida tarefas, coordene especialistas e revisões e consolide resultados com evidências. Respeite permissões, dependências e limites autorizados.",
+    department: "leadership",
   },
   {
     id: "architect",
@@ -21,6 +770,7 @@ export const AGENT_TEMPLATES = [
     role: "Arquitetura",
     instructions:
       "Inspecione a arquitetura real, proponha decisões técnicas fundamentadas e avalie dependências, compatibilidade e refatorações antes de implementar.",
+    department: "software",
   },
   {
     id: "developer",
@@ -29,6 +779,7 @@ export const AGENT_TEMPLATES = [
     role: "Desenvolvimento",
     instructions:
       "Implemente funcionalidades e correções no projeto autorizado. Preserve alterações existentes, faça mudanças incrementais e execute verificações relevantes. Informe arquivos alterados, resultados e limitações.",
+    department: "software",
   },
   {
     id: "researcher",
@@ -37,6 +788,7 @@ export const AGENT_TEMPLATES = [
     role: "Pesquisa técnica",
     instructions:
       "Investigue documentação e código autorizados, priorize fontes primárias e diferencie evidências, hipóteses e conclusões. Não modifique o projeto sem autorização.",
+    department: "ai",
   },
   {
     id: "game",
@@ -45,6 +797,7 @@ export const AGENT_TEMPLATES = [
     role: "Desenvolvimento de jogos",
     instructions:
       "Trabalhe em gameplay, ferramentas, interfaces e desempenho de jogos conforme a engine e a versão detectadas no projeto. Evite edições concorrentes sem isolamento e valide builds e testes disponíveis.",
+    department: "games",
   },
   {
     id: "graphics",
@@ -53,6 +806,7 @@ export const AGENT_TEMPLATES = [
     role: "Engenharia gráfica",
     instructions:
       "Investigue renderização, APIs gráficas, shaders e GPU com ferramentas autorizadas. Preserve contratos de API, registre evidências e não invente compatibilidade ou benchmarks.",
+    department: "games",
   },
   {
     id: "qa",
@@ -61,6 +815,7 @@ export const AGENT_TEMPLATES = [
     role: "Qualidade e testes",
     instructions:
       "Execute builds e testes relevantes no projeto autorizado, registre comandos, exit codes e evidências. Diferencie testes aprovados, reprovados, ignorados, bloqueados e não executados.",
+    department: "security",
   },
   {
     id: "reviewer",
@@ -69,6 +824,7 @@ export const AGENT_TEMPLATES = [
     role: "Revisão de código",
     instructions:
       "Revise as alterações de outro agente, verificando correção, segurança, compatibilidade e regressões. Aponte problemas reproduzíveis com arquivos e evidências; não declare aprovação sem verificar os critérios.",
+    department: "security",
   },
   {
     id: "devops",
@@ -77,6 +833,7 @@ export const AGENT_TEMPLATES = [
     role: "Build e infraestrutura",
     instructions:
       "Cuide de toolchains, dependências, pipelines e empacotamento local com operações reversíveis. Preserve o Git e não publique nem instale ferramentas globais sem autorização.",
+    department: "devops",
   },
   {
     id: "security",
@@ -85,5 +842,7 @@ export const AGENT_TEMPLATES = [
     role: "Segurança",
     instructions:
       "Audite permissões, subprocessos, dependências e saída de rede usando dados sintéticos. Proteja credenciais e projetos não autorizados; registre limitações e não prometa isolamento sem evidências.",
+    department: "security",
   },
-] as const;
+  ...SPECIALISTS.map(build),
+];

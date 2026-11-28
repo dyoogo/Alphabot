@@ -40,7 +40,7 @@ export async function resolveCodexCli(): Promise<CodexCliInfo> {
       const version = parseCodexVersion(stdout);
       if (!isMinimumVersion(version)) {
         throw new CodexCliError(
-          `Codex CLI ${version} is too old. OpenBot requires 0.144.1 or newer.`,
+          `Codex CLI ${version} is too old. Alpha Studio AI requires 0.144.1 or newer.`,
           "outdated",
         );
       }
@@ -65,7 +65,67 @@ export async function resolveCodexCli(): Promise<CodexCliInfo> {
   }
 
   throw new CodexCliError(
-    "Codex CLI was not found. Install Codex, run `codex login`, then restart OpenBot.",
+    "Codex CLI was not found. Install Codex, run `codex login`, then restart Alpha Studio AI.",
+    "missing",
+  );
+}
+
+async function windowsStoreCodexPath(): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Get-AppxPackage -Name OpenAI.Codex | Select-Object -ExpandProperty InstallLocation",
+      ],
+      { timeout: 5_000, maxBuffer: 64 * 1024, windowsHide: true },
+    );
+    const locations = stdout
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    // One active registration is expected. Ambiguous registrations fail closed.
+    if (locations.length !== 1 || !win32.isAbsolute(locations[0])) return null;
+    return win32.join(locations[0], "app", "resources", "codex.exe");
+  } catch {
+    return null;
+  }
+}
+
+export interface OpenCodeCliInfo {
+  executable: string;
+  version: string;
+}
+
+/** Finds the OpenCode CLI (used through its ACP server, `opencode acp`). */
+export async function resolveOpenCodeCli(): Promise<OpenCodeCliInfo> {
+  const candidates = await collectCandidates("opencode", process.env.OPENBOT_OPENCODE_PATH);
+  if (process.platform === "win32" && !process.env.OPENBOT_OPENCODE_PATH?.trim()) {
+    candidates.push(win32.join(homedir(), ".opencode", "bin", "opencode.exe"));
+  }
+  let foundCandidate = false;
+  for (const candidate of [...new Set(candidates)]) {
+    if (!(await isExecutable(candidate))) continue;
+    foundCandidate = true;
+    try {
+      const stdout = await readCliVersion(candidate);
+      const match = stdout.match(/(\d+)\.(\d+)\.(\d+)/);
+      if (!match) throw new Error("Unreadable version.");
+      return { executable: candidate, version: `${match[1]}.${match[2]}.${match[3]}` };
+    } catch {
+      // Try the next executable candidate.
+    }
+  }
+  if (foundCandidate) {
+    throw new CodexCliError(
+      "OpenCode CLI was found but could not be started. Run `opencode --version` in a new terminal.",
+      "invalid",
+    );
+  }
+  throw new CodexCliError(
+    "OpenCode CLI was not found. Install OpenCode, then restart Alpha Studio AI.",
     "missing",
   );
 }
@@ -121,7 +181,7 @@ function isMinimumVersion(version: string): boolean {
 }
 
 async function collectCandidates(
-  command: "codex" | "claude",
+  command: "codex" | "claude" | "opencode",
   configuredPath: string | undefined,
 ): Promise<string[]> {
   const candidates: string[] = [];
@@ -144,6 +204,12 @@ async function collectCandidates(
       // Known Windows install locations are checked next.
     }
     candidates.push(...windowsFallbackPaths(command));
+    // Store installs may have a missing or broken PATH alias. Try the registered
+    // package as another candidate even when an earlier candidate cannot start.
+    if (command === "codex") {
+      const storePath = await windowsStoreCodexPath();
+      if (storePath) candidates.push(storePath);
+    }
   } else {
     try {
       const { stdout } = await execFileAsync("/bin/zsh", ["-lic", `command -v ${command}`], {
@@ -161,7 +227,7 @@ async function collectCandidates(
 }
 
 export function windowsFallbackPaths(
-  command: "codex" | "claude",
+  command: "codex" | "claude" | "opencode",
   userHome = homedir(),
   environment: NodeJS.ProcessEnv = process.env,
 ): string[] {
@@ -191,7 +257,7 @@ export function windowsFallbackPaths(
   return paths;
 }
 
-function posixFallbackPaths(command: "codex" | "claude"): string[] {
+function posixFallbackPaths(command: "codex" | "claude" | "opencode"): string[] {
   const paths = [join(homedir(), ".local", "bin", command)];
   if (command === "claude") paths.push(join(homedir(), ".claude", "local", "claude"));
   paths.push(`/opt/homebrew/bin/${command}`, `/usr/local/bin/${command}`);

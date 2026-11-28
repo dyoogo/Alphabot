@@ -1,0 +1,8 @@
+﻿{
+    "executable":  "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-diag-20261127\\AlphaStudioAI.exe",
+    "sha256":  "9660D40532CEF3F145F62F1DD87FC494A12026B1CE137A351C38359C7995EFD4",
+    "verified":  true,
+    "signed":  false,
+    "startupDiagnostics":  true,
+    "note":  "bots.json changed during verify because the user was running agents in the open app"
+}

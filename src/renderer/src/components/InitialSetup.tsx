@@ -8,6 +8,7 @@ import type {
   MacPermissionId,
   MacPermissionsState,
 } from "../../../shared/ipc";
+import { LANGUAGE_OPTIONS, type Language, language, setLanguage, t } from "../i18n";
 import { ProviderPicker, type ProviderPickerOption } from "./ProviderPicker";
 
 interface InitialSetupProps {
@@ -30,6 +31,10 @@ const PROVIDERS: Array<{
   {
     id: "claude",
     name: "Claude",
+  },
+  {
+    id: "opencode",
+    name: "OpenCode",
   },
 ];
 
@@ -92,7 +97,7 @@ export function InitialSetup(props: InitialSetupProps) {
     try {
       setPermissions(await window.openbot.getMacPermissions());
     } catch (cause) {
-      setError(errorMessage(cause, "OpenBot could not read macOS permissions."));
+      setError(errorMessage(cause, t("Could not read macOS permissions.")));
     }
   }
 
@@ -110,7 +115,7 @@ export function InitialSetup(props: InitialSetupProps) {
     try {
       setPermissions(await window.openbot.requestMacPermission(permission));
     } catch (cause) {
-      setError(errorMessage(cause, "OpenBot could not open this macOS permission."));
+      setError(errorMessage(cause, t("Could not open this macOS permission.")));
     } finally {
       setPermissionBusy(null);
     }
@@ -124,7 +129,7 @@ export function InitialSetup(props: InitialSetupProps) {
     try {
       await props.onSave(provider);
     } catch (cause) {
-      setError(errorMessage(cause, "OpenBot could not save your provider."));
+      setError(errorMessage(cause, t("Could not save your provider.")));
       setSaving(false);
     }
   }
@@ -139,35 +144,66 @@ export function InitialSetup(props: InitialSetupProps) {
         aria-describedby="initial-setup-description"
       >
         <header class="initial-setup-header">
-          <p class="initial-setup-eyebrow">Alpha Studio AI setup</p>
+          <p class="initial-setup-eyebrow">{t("Alpha Studio AI setup")}</p>
           <h1 id="initial-setup-title">
-            {props.reviewing ? "Providers & permissions" : "Choose your provider"}
+            {props.reviewing ? t("Providers & permissions") : t("Choose your provider")}
           </h1>
           <p id="initial-setup-description" class="initial-setup-intro">
             {props.reviewing
-              ? "Choose the default provider for new agents and review macOS permissions."
-              : "New agents will use this provider by default. Each agent can use a different provider later."}
+              ? t(
+                  props.platform === "darwin"
+                    ? "Choose the default provider for new agents and review macOS permissions."
+                    : "Choose the default provider for new agents and the interface language.",
+                )
+              : t(
+                  "New agents will use this provider by default. Each agent can use a different provider later.",
+                )}
           </p>
         </header>
 
         <ProviderPicker
           value={selectedProvider()}
           options={providerOptions()}
-          ariaLabel="Default provider"
-          label="Default provider"
-          hint="Used for new agents. You can change it for each agent later."
+          ariaLabel={t("Default provider")}
+          label={t("Default provider")}
+          hint={t("Used for new agents. You can change it for each agent later.")}
           disabled={saving()}
           allowUnavailableSelection
           focusFirst
           onChange={setSelectedProvider}
         />
+        <p class="provider-picker-hint">
+          {t(
+            "OpenCode connects through ACP. Other providers (Gemini, Ollama, LM Studio) need adapters that are not built yet.",
+          )}
+        </p>
+
+        <section class="language-setting" aria-labelledby="language-setting-title">
+          <label class="provider-picker-label" id="language-setting-title" for="language-setting">
+            {t("Language")}
+          </label>
+          <select
+            id="language-setting"
+            class="language-select"
+            value={language()}
+            disabled={saving()}
+            onChange={(event) => setLanguage(event.currentTarget.value as Language)}
+          >
+            <For each={LANGUAGE_OPTIONS}>
+              {(option) => <option value={option.id}>{option.label}</option>}
+            </For>
+          </select>
+          <p class="provider-picker-hint">
+            {t("Changing the language reloads the window. Agents and chats are kept.")}
+          </p>
+        </section>
 
         <Show when={props.platform === "darwin"}>
           <section class="mac-permissions" aria-labelledby="mac-permissions-title">
             <div class="mac-permissions-heading">
               <div>
-                <h2 id="mac-permissions-title">Mac permissions</h2>
-                <p>Optional. Computer Use needs both permissions.</p>
+                <h2 id="mac-permissions-title">{t("Mac permissions")}</h2>
+                <p>{t("Optional. Computer Use needs both permissions.")}</p>
               </div>
             </div>
             <div class="mac-permission-list">
@@ -192,7 +228,7 @@ export function InitialSetup(props: InitialSetupProps) {
                         onClick={() => void requestPermission(permission.id)}
                       >
                         {permissionBusy() === permission.id
-                          ? "Checking…"
+                          ? t("Checking…")
                           : permissionLabel(state())}
                       </button>
                     </div>
@@ -212,7 +248,7 @@ export function InitialSetup(props: InitialSetupProps) {
         <div class="initial-setup-actions">
           <Show when={props.reviewing}>
             <button type="button" class="initial-setup-secondary" onClick={props.onClose}>
-              Cancel
+              {t("Cancel")}
             </button>
           </Show>
           <button
@@ -222,12 +258,12 @@ export function InitialSetup(props: InitialSetupProps) {
             onClick={() => void save()}
           >
             {saving()
-              ? "Saving…"
+              ? t("Saving…")
               : props.reviewing
-                ? "Save changes"
+                ? t("Save changes")
                 : selectedProvider()
-                  ? `Continue with ${providerName(selectedProvider())}`
-                  : "Choose a provider"}
+                  ? t("Continue with {name}", { name: providerName(selectedProvider()) })
+                  : t("Choose a provider")}
           </button>
         </div>
       </section>
@@ -245,14 +281,14 @@ function permissionState(
 }
 
 function permissionLabel(state: MacPermissionsState["screenRecording"]): string {
-  if (state === "granted") return "Allowed";
-  if (state === "denied" || state === "unknown") return "Open Settings";
-  if (state === "restricted") return "Restricted";
-  return "Allow";
+  if (state === "granted") return t("Allowed");
+  if (state === "denied" || state === "unknown") return t("Open Settings");
+  if (state === "restricted") return t("Restricted");
+  return t("Allow");
 }
 
 function providerName(provider: AgentProviderId | null): string {
-  return provider === "claude" ? "Claude" : "Codex";
+  return PROVIDERS.find((item) => item.id === provider)?.name ?? "Codex";
 }
 
 function fallbackProviderState(status: AgentStatus): AgentProviderState {

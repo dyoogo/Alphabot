@@ -10,6 +10,7 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     build: {
       rollupOptions: {
+        input: { index: "src/preload/index.ts", "browser-demo": "src/preload/browser-demo.ts" },
         output: {
           format: "cjs",
           entryFileNames: "[name].cjs",

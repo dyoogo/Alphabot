@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { BotProfile } from "../data";
+import { t } from "../i18n";
 import { AgentAvatar } from "./AgentAvatar";
 
 interface ComposerEditorProps {
@@ -216,7 +217,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
           <div
             class="mention-picker"
             role="listbox"
-            aria-label="Tag an agent"
+            aria-label={t("Tag an agent")}
             style={{
               bottom: `${pickerPosition().bottom}px`,
               left: `${pickerPosition().left}px`,
@@ -288,6 +289,10 @@ function renderEditorValue(editor: HTMLDivElement, value: string, bots: BotProfi
           avatarColor: "gray",
           time: "",
           preview: "",
+          projectRoots: [],
+          coordinatorOnly: false,
+          projectId: null,
+          reportsTo: null,
         },
       ),
     );

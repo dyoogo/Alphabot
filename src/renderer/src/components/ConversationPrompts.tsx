@@ -1,5 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import type { AgentPromptQuestion } from "../../../shared/ipc";
+import { t } from "../i18n";
 
 export function ChoiceCard(props: {
   title: string;
@@ -21,7 +22,7 @@ export function ChoiceCard(props: {
       <div class="choice-card-heading">
         <div>
           <strong>{props.title}</strong>
-          <span>{props.hint ?? "Pick whatever fits, or type your own."}</span>
+          <span>{props.hint ?? t("Pick whatever fits, or type your own.")}</span>
         </div>
       </div>
       <div class="choice-options" role="listbox" aria-label={props.title}>
@@ -59,8 +60,8 @@ export function ChoiceCard(props: {
         ref={(element) => (customInput = element)}
         class="choice-input"
         value={answer()}
-        placeholder="Type your own answer"
-        aria-label="Custom answer"
+        placeholder={t("Type your own answer")}
+        aria-label={t("Custom answer")}
         disabled={props.pending}
         onInput={(event) => {
           setCustomSelected(true);
@@ -91,7 +92,7 @@ export function PromptCard(props: {
     setSubmitting(false);
   };
   return (
-    <section class="prompt-card" aria-label="Agent question">
+    <section class="prompt-card" aria-label={t("Agent question")}>
       <For each={props.questions}>
         {(question) => (
           <div class="prompt-question">
@@ -121,7 +122,7 @@ export function PromptCard(props: {
               class="choice-input"
               type={question.isSecret ? "password" : "text"}
               value={answers()[question.id] ?? ""}
-              placeholder="Type your answer"
+              placeholder={t("Type your answer")}
               aria-label={question.header}
               onInput={(event) =>
                 setAnswers((current) => ({ ...current, [question.id]: event.currentTarget.value }))
@@ -139,7 +140,7 @@ export function PromptCard(props: {
         disabled={submitting()}
         onClick={() => void submit()}
       >
-        {submitting() ? "Sending…" : "Send answer"}
+        {submitting() ? t("Sending…") : t("Send answer")}
       </button>
     </section>
   );

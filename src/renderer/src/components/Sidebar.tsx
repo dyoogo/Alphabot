@@ -4,14 +4,37 @@ import type {
   AccountUsage,
   AgentStatus,
   AppInfo,
-  ExternalDestination,
+  ProjectAutonomy,
+  ProjectSummary,
+  QueueSnapshot,
   UpdateStatus,
 } from "../../../shared/ipc";
+import {
+  DEFAULT_PROJECT_AUTONOMY,
+  DEFAULT_PROJECT_BUDGET,
+  PROJECT_AUTONOMY_MODES,
+  type ProjectUsage,
+} from "../../../shared/ipc";
+import { projectStyle } from "../appearance";
 import type { BotProfile } from "../data";
+import { hierarchyRows } from "../hierarchy";
+import { t } from "../i18n";
 import { AgentAvatar } from "./AgentAvatar";
+import { ProjectActivity } from "./ProjectActivity";
+import { ProjectQueue } from "./ProjectQueue";
 
 interface SidebarProps {
   bots: BotProfile[];
+  projects: ProjectSummary[];
+  onCreateProject: () => void;
+  onAddProjectAgent: (projectId: string) => void;
+  queues: Record<string, QueueSnapshot>;
+  queueErrors: Record<string, string>;
+  attentionBotIds: string[];
+  onRefreshQueue: (botId: string) => void;
+  onCancelQueuedMessage: (botId: string, deliveryId: string) => void;
+  onResumeQueue: (botId: string) => void;
+  onDeleteProject: (projectId: string) => Promise<void>;
   activeBotId: string;
   appInfo: AppInfo | null;
   agentStatus: AgentStatus;
@@ -24,7 +47,6 @@ interface SidebarProps {
   onDeleteBot: (botId: string) => Promise<void>;
   onRefreshUsage: () => Promise<AccountUsage>;
   onUpdateAction: () => Promise<void>;
-  onOpenExternal: (destination: ExternalDestination) => Promise<void>;
   onOpenPermissions: () => void;
   onCollapse: () => void;
 }
@@ -35,9 +57,9 @@ export type SidebarAgentState =
   | { kind: "unread"; count: number };
 
 function sidebarAgentStateLabel(state: SidebarAgentState): string {
-  if (state.kind === "working") return "Thinking";
-  if (state.kind === "responded") return "Responded";
-  return `${state.count} new ${state.count === 1 ? "reply" : "replies"}`;
+  if (state.kind === "working") return t("Thinking");
+  if (state.kind === "responded") return t("Responded");
+  return state.count === 1 ? t("1 new reply") : t("{count} new replies", { count: state.count });
 }
 
 function SidebarAgentIndicator(props: { state: SidebarAgentState }) {
@@ -56,7 +78,7 @@ function SidebarAgentIndicator(props: { state: SidebarAgentState }) {
       </Show>
       <Show when={props.state.kind === "responded"}>
         <svg viewBox="0 0 12 12">
-          <title>Responded</title>
+          <title>{t("Responded")}</title>
           <path d="m3 6.2 1.8 1.8L9 3.8" />
         </svg>
       </Show>
@@ -78,6 +100,56 @@ function SearchIcon() {
     <svg aria-hidden="true" viewBox="0 0 20 20" class="size-4 fill-none stroke-current">
       <circle cx="8.5" cy="8.5" r="5.5" stroke-width="1.6" />
       <path d="m12.7 12.7 3.6 3.6" stroke-width="1.6" stroke-linecap="round" />
+    </svg>
+  );
+}
+
+const AUTONOMY_LABELS: Record<ProjectAutonomy, { title: string; description: string }> = {
+  plan: {
+    title: "Plan",
+    description: "Agents only read and talk; nothing is changed or run.",
+  },
+  manual: {
+    title: "Manual",
+    description: "Always ask before any change or command.",
+  },
+  "accept-edits": {
+    title: "Accept edits",
+    description: "Edits in the project folder are automatic; commands ask.",
+  },
+  auto: {
+    title: "Automatic",
+    description:
+      "Edits and commands in the project run without asking; other folders, secrets and internet still ask.",
+  },
+  "full-access": {
+    title: "Full access",
+    description: "Ignore permissions: agents can do anything on this computer.",
+  },
+};
+
+function FolderPlusIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" class="size-[18px] fill-none stroke-current">
+      <path
+        d="M3 6.2c0-.9.7-1.7 1.7-1.7h3l1.5 1.8h6.1c.9 0 1.7.7 1.7 1.7v6.6c0 .9-.8 1.7-1.7 1.7H4.7c-1 0-1.7-.8-1.7-1.7V6.2Z"
+        stroke-width="1.4"
+        stroke-linejoin="round"
+      />
+      <path d="M10 8.6v4.6M7.7 10.9h4.6" stroke-width="1.4" stroke-linecap="round" />
+    </svg>
+  );
+}
+
+function ChevronIcon(props: { open: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      class="project-chevron"
+      classList={{ "project-chevron-open": props.open }}
+    >
+      <path d="m6 4 4 4-4 4" />
     </svg>
   );
 }
@@ -139,24 +211,6 @@ function UsageIcon() {
   );
 }
 
-function FeedbackIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" class="account-menu-icon">
-      <path d="M4 5.2h12v8.6H9l-3.5 2.4v-2.4H4V5.2Z" />
-      <path d="M7 8.2h6M7 10.8h4" />
-    </svg>
-  );
-}
-
-function MessageIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" class="account-menu-icon">
-      <path d="M3.8 4.8h12.4v10.4H3.8V4.8Z" />
-      <path d="m4.5 5.6 5.5 4.2 5.5-4.2" />
-    </svg>
-  );
-}
-
 function UpdateIcon(props: { active: boolean }) {
   return (
     <svg
@@ -201,6 +255,149 @@ export function Sidebar(props: SidebarProps) {
         )
       : props.bots;
   });
+  type ProjectView = "agents" | "queue" | "activity";
+  const [projectViews, setProjectViews] = createSignal<Record<string, ProjectView>>({});
+  const viewFor = (id: string): ProjectView => projectViews()[id] ?? "agents";
+  function pendingForProject(id: string): string | number {
+    const members = props.bots.filter((bot) => bot.projectId === id);
+    if (members.some((bot) => !props.queues[bot.id])) return "…";
+    return members.reduce(
+      (count, bot) =>
+        count +
+        (props.queues[bot.id]?.deliveries.filter((item) => item.status === "queued").length ?? 0),
+      0,
+    );
+  }
+  function selectView(id: string, view: ProjectView) {
+    setProjectViews((current) => ({ ...current, [id]: view }));
+  }
+  function tabKeys(event: KeyboardEvent, id: string) {
+    const views: ProjectView[] = ["agents", "queue", "activity"];
+    const current = views.indexOf(viewFor(id));
+    const next =
+      event.key === "ArrowRight"
+        ? (current + 1) % 3
+        : event.key === "ArrowLeft"
+          ? (current + 2) % 3
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? 2
+              : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    selectView(id, views[next] ?? "agents");
+    (event.currentTarget as HTMLElement).parentElement
+      ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+      [next]?.focus();
+  }
+  const COLLAPSED_KEY = "alpha.collapsedProjects";
+  const [collapsedProjects, setCollapsedProjects] = createSignal<string[]>(
+    (() => {
+      try {
+        const stored = JSON.parse(window.localStorage.getItem(COLLAPSED_KEY) ?? "[]");
+        return Array.isArray(stored) ? stored.filter((item) => typeof item === "string") : [];
+      } catch {
+        return [];
+      }
+    })(),
+  );
+  function toggleProject(key: string) {
+    const next = collapsedProjects().includes(key)
+      ? collapsedProjects().filter((item) => item !== key)
+      : [...collapsedProjects(), key];
+    setCollapsedProjects(next);
+    try {
+      window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+    } catch {
+      // Only a display preference.
+    }
+  }
+  const [modeMenuProject, setModeMenuProject] = createSignal<string | null>(null);
+  const [modeError, setModeError] = createSignal<string | null>(null);
+  const [projectUsage, setProjectUsage] = createSignal<ProjectUsage | null>(null);
+  const [budgetHour, setBudgetHour] = createSignal("");
+  const [budgetDay, setBudgetDay] = createSignal("");
+  const [budgetAgents, setBudgetAgents] = createSignal("");
+  function openProjectMenu(project: ProjectSummary) {
+    if (modeMenuProject() === project.id) {
+      setModeMenuProject(null);
+      return;
+    }
+    setModeMenuProject(project.id);
+    setModeError(null);
+    const budget = project.budget ?? DEFAULT_PROJECT_BUDGET;
+    setBudgetHour(String(budget.turnsPerHour));
+    setBudgetDay(String(budget.turnsPerDay));
+    setBudgetAgents(String(budget.maxAgents ?? DEFAULT_PROJECT_BUDGET.maxAgents ?? 8));
+    setProjectUsage(null);
+    void window.openbot.agent
+      .getProjectUsage(project.id)
+      .then(setProjectUsage)
+      .catch(() => setProjectUsage(null));
+  }
+  async function saveBudget(project: ProjectSummary) {
+    setModeError(null);
+    try {
+      await window.openbot.agent.setProjectBudget({
+        projectId: project.id,
+        budget: {
+          turnsPerHour: Number(budgetHour()),
+          turnsPerDay: Number(budgetDay()),
+          maxAgents: Number(budgetAgents()),
+        },
+      });
+      setModeMenuProject(null);
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      setModeError(text.replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+    }
+  }
+  async function chooseAutonomy(project: ProjectSummary, autonomy: ProjectAutonomy) {
+    setModeError(null);
+    if (
+      autonomy === "full-access" &&
+      !window.confirm(
+        t(
+          "Full access lets this project's agents change any file, run any command and use the internet without asking. Turn it on?",
+        ),
+      )
+    ) {
+      return;
+    }
+    try {
+      await window.openbot.agent.setProjectAutonomy({ projectId: project.id, autonomy });
+      setModeMenuProject(null);
+    } catch (error) {
+      setModeError(error instanceof Error ? error.message : String(error));
+    }
+  }
+  /** Agents grouped by project, each group ordered as its reporting hierarchy. */
+  const sidebarSections = createMemo(() => {
+    const bots = filteredBots();
+    const searching = query().trim() !== "";
+    const known = new Set(props.projects.map((project) => project.id));
+    const sections = props.projects
+      .map((project) => ({
+        key: project.id,
+        project: project as ProjectSummary | null,
+        label: project.name,
+        showHeader: true,
+        rows: hierarchyRows(bots.filter((bot) => bot.projectId === project.id)),
+      }))
+      .filter((section) => !searching || section.rows.length > 0);
+    const loose = bots.filter((bot) => !bot.projectId || !known.has(bot.projectId));
+    if (loose.length > 0) {
+      sections.push({
+        key: "__no-project__",
+        project: null,
+        label: t("No project"),
+        showHeader: props.projects.length > 0,
+        rows: hierarchyRows(loose),
+      });
+    }
+    return sections;
+  });
   const accountEmail = createMemo(() => {
     const auth = props.agentStatus.auth;
     return auth.kind === "chatgpt" || auth.kind === "claude" ? auth.email : null;
@@ -238,21 +435,21 @@ export function Sidebar(props: SidebarProps) {
   const updateLabel = createMemo(() => {
     switch (props.updateStatus.phase) {
       case "checking":
-        return "Checking for updates…";
+        return t("Checking for updates…");
       case "available":
-        return "Download update";
+        return t("Download update");
       case "downloading":
-        return "Downloading update…";
+        return t("Downloading update…");
       case "ready":
-        return "Restart to update";
+        return t("Restart to update");
       case "installing":
-        return "Restarting…";
+        return t("Restarting…");
       case "up-to-date":
-        return "Check for updates";
+        return t("Check for updates");
       case "error":
-        return "Check for updates";
+        return t("Check for updates");
       default:
-        return "Check for updates";
+        return t("Check for updates");
     }
   });
   const updateDetail = createMemo(() => {
@@ -261,7 +458,7 @@ export function Sidebar(props: SidebarProps) {
       return `${Math.round(status.progress)}%`;
     }
     if (status.availableVersion) return `v${status.availableVersion}`;
-    if (status.phase === "up-to-date") return "Up to date";
+    if (status.phase === "up-to-date") return t("Up to date");
     return status.currentVersion ? `v${status.currentVersion}` : "";
   });
   const popoverError = createMemo(
@@ -340,7 +537,7 @@ export function Sidebar(props: SidebarProps) {
     try {
       await props.onRefreshUsage();
     } catch (error) {
-      setAccountError(error instanceof Error ? error.message : "Usage is unavailable.");
+      setAccountError(error instanceof Error ? error.message : t("Usage is unavailable."));
     } finally {
       setUsageLoading(false);
     }
@@ -353,44 +550,45 @@ export function Sidebar(props: SidebarProps) {
     if (opening) void refreshUsage();
   }
 
-  function openExternal(destination: ExternalDestination) {
-    setAccountError(null);
-    void props
-      .onOpenExternal(destination)
-      .then(() => setAccountMenuOpen(false))
-      .catch((error) =>
-        setAccountError(error instanceof Error ? error.message : "Could not open the link."),
-      );
-  }
-
   function runUpdateAction() {
     setAccountError(null);
     void props
       .onUpdateAction()
       .catch((error) =>
-        setAccountError(error instanceof Error ? error.message : "Could not update OpenBot."),
+        setAccountError(
+          error instanceof Error ? error.message : t("Could not update Alpha Studio AI."),
+        ),
       );
   }
 
   return (
-    <aside id="bot-sidebar" aria-label="Bot navigation" class="sidebar panel-edge">
+    <aside id="bot-sidebar" aria-label={t("Bot navigation")} class="sidebar panel-edge">
       <div class="window-drag sidebar-topbar">
         <button
           type="button"
           class="sidebar-icon-button sidebar-toggle-button no-drag"
           onClick={props.onCollapse}
-          aria-label="Hide sidebar"
+          aria-label={t("Hide sidebar")}
           aria-controls="bot-sidebar"
           aria-expanded="true"
-          title="Hide sidebar"
+          title={t("Hide sidebar")}
         >
           <SidebarToggleIcon />
         </button>
         <button
           type="button"
+          class="sidebar-icon-button no-drag"
+          onClick={props.onCreateProject}
+          aria-label={t("New project")}
+          title={t("New project")}
+        >
+          <FolderPlusIcon />
+        </button>
+        <button
+          type="button"
           class="sidebar-icon-button sidebar-new-button no-drag"
           onClick={props.onCreateBot}
-          aria-label="New agent"
+          aria-label={t("New agent")}
         >
           <PlusIcon />
         </button>
@@ -398,21 +596,21 @@ export function Sidebar(props: SidebarProps) {
 
       <div class="sidebar-search-wrap">
         <label class="search-field">
-          <span class="sr-only">Search chats</span>
+          <span class="sr-only">{t("Search chats")}</span>
           <SearchIcon />
           <input
             type="search"
             value={query()}
             onInput={(event) => setQuery(event.currentTarget.value)}
-            placeholder="Search"
-            aria-label="Search chats"
+            placeholder={t("Search")}
+            aria-label={t("Search chats")}
           />
         </label>
       </div>
 
       <nav
         ref={(element) => (botList = element)}
-        aria-label="Bot list"
+        aria-label={t("Bot list")}
         class="bot-list"
         classList={{
           "scroll-fade-top": fadeAtTop(),
@@ -421,52 +619,335 @@ export function Sidebar(props: SidebarProps) {
         onScroll={() => updateScrollFade()}
       >
         <Show
-          when={filteredBots().length > 0}
+          when={sidebarSections().length > 0}
           fallback={
-            <p class="empty-search">{props.bots.length ? "No matches" : "No agents yet"}</p>
+            <p class="empty-search">{props.bots.length ? t("No matches") : t("No agents yet")}</p>
           }
         >
-          <For each={filteredBots()}>
-            {(bot) => (
-              <button
-                type="button"
-                class="bot-row"
+          <For each={sidebarSections()}>
+            {(section) => (
+              <section
+                class="project-group"
                 classList={{
-                  "bot-row-active": props.activeBotId === bot.id,
-                  "bot-row-menu-open": contextMenu()?.botId === bot.id,
+                  "project-group-active": props.bots.some(
+                    (bot) => bot.id === props.activeBotId && bot.projectId === section.key,
+                  ),
                 }}
-                aria-pressed={props.activeBotId === bot.id}
-                onClick={() => props.onSelectBot(bot.id)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  openContextMenu(bot.id, event.clientX, event.clientY);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) {
-                    return;
-                  }
-                  event.preventDefault();
-                  const bounds = event.currentTarget.getBoundingClientRect();
-                  openContextMenu(bot.id, bounds.left + 28, bounds.top + 32);
-                }}
+                style={projectStyle(section.key)}
+                aria-label={section.label}
               >
-                <span class="bot-row-avatar">
-                  <AgentAvatar bot={bot} />
-                  <Show when={props.agentStates[bot.id]}>
-                    {(state) => <SidebarAgentIndicator state={state()} />}
-                  </Show>
-                </span>
-                <span class="bot-row-copy">
-                  <span class="bot-row-heading">
-                    <strong>{bot.name}</strong>
-                    <span>{bot.time}</span>
-                  </span>
-                  <span class="bot-row-preview">{bot.preview}</span>
-                </span>
-                <Show when={props.agentStates[bot.id]}>
-                  {(state) => <span class="sr-only">{sidebarAgentStateLabel(state())}</span>}
+                <Show when={section.showHeader}>
+                  <div class="project-header">
+                    <button
+                      type="button"
+                      class="project-header-toggle"
+                      aria-expanded={!collapsedProjects().includes(section.key)}
+                      title={section.project?.folder}
+                      onClick={() => toggleProject(section.key)}
+                    >
+                      <ChevronIcon open={!collapsedProjects().includes(section.key)} />
+                      <span class="project-emblem" aria-hidden="true">
+                        {section.label.slice(0, 2).toUpperCase()}
+                      </span>
+                      <strong>{section.label}</strong>
+                      <span class="project-count">{section.rows.length}</span>
+                    </button>
+                    <Show when={section.project}>
+                      {(project) => {
+                        const current = () => project().autonomy ?? DEFAULT_PROJECT_AUTONOMY;
+                        return (
+                          <div class="project-mode-wrap">
+                            <button
+                              type="button"
+                              class="project-mode"
+                              classList={{ [`project-mode-${current()}`]: true }}
+                              aria-haspopup="menu"
+                              aria-expanded={modeMenuProject() === project().id}
+                              aria-label={t("Mode of {name}: {mode}", {
+                                name: project().name,
+                                mode: t(AUTONOMY_LABELS[current()].title),
+                              })}
+                              onClick={() => openProjectMenu(project())}
+                            >
+                              {t(AUTONOMY_LABELS[current()].title)}
+                            </button>
+                            <Show when={modeMenuProject() === project().id}>
+                              <div
+                                class="project-mode-menu"
+                                role="menu"
+                                aria-label={t("Mode")}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Escape") setModeMenuProject(null);
+                                }}
+                              >
+                                <p class="project-mode-menu-title">{t("Mode")}</p>
+                                <For each={PROJECT_AUTONOMY_MODES}>
+                                  {(mode) => (
+                                    <button
+                                      type="button"
+                                      role="menuitemradio"
+                                      aria-checked={current() === mode}
+                                      class="project-mode-option"
+                                      classList={{
+                                        "project-mode-option-danger": mode === "full-access",
+                                      }}
+                                      onClick={() => void chooseAutonomy(project(), mode)}
+                                    >
+                                      <span>
+                                        <strong>{t(AUTONOMY_LABELS[mode].title)}</strong>
+                                        <small>{t(AUTONOMY_LABELS[mode].description)}</small>
+                                      </span>
+                                      <Show when={current() === mode}>
+                                        <span class="project-mode-check" aria-hidden="true">
+                                          ✓
+                                        </span>
+                                      </Show>
+                                    </button>
+                                  )}
+                                </For>
+                                <div class="project-budget">
+                                  <p class="project-mode-menu-title">{t("Budget")}</p>
+                                  <Show when={projectUsage()}>
+                                    {(usage) => (
+                                      <p class="project-budget-usage">
+                                        {t("{hour} turns in the last hour · {day} today", {
+                                          hour: `${usage().turnsLastHour}/${usage().budget.turnsPerHour}`,
+                                          day: `${usage().turnsLastDay}/${usage().budget.turnsPerDay}`,
+                                        })}
+                                      </p>
+                                    )}
+                                  </Show>
+                                  <div class="project-budget-fields">
+                                    <label>
+                                      {t("Turns per hour")}
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        max="1000"
+                                        value={budgetHour()}
+                                        onInput={(event) =>
+                                          setBudgetHour(event.currentTarget.value)
+                                        }
+                                      />
+                                    </label>
+                                    <label>
+                                      {t("Max agents")}
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        max="50"
+                                        value={budgetAgents()}
+                                        onInput={(event) =>
+                                          setBudgetAgents(event.currentTarget.value)
+                                        }
+                                      />
+                                    </label>
+                                    <label>
+                                      {t("Turns per day")}
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        max="10000"
+                                        value={budgetDay()}
+                                        onInput={(event) => setBudgetDay(event.currentTarget.value)}
+                                      />
+                                    </label>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    class="project-budget-save"
+                                    onClick={() => void saveBudget(project())}
+                                  >
+                                    {t("Save budget")}
+                                  </button>
+                                </div>
+                                <Show when={modeError()}>
+                                  {(message) => <p class="project-mode-error">{message()}</p>}
+                                </Show>
+                              </div>
+                            </Show>
+                          </div>
+                        );
+                      }}
+                    </Show>
+                    <Show when={section.project}>
+                      {(project) => (
+                        <button
+                          type="button"
+                          class="project-add-agent"
+                          aria-label={t("Add agent to {name}", { name: section.label })}
+                          title={t("Add agent to {name}", { name: section.label })}
+                          onClick={() => props.onAddProjectAgent(project().id)}
+                        >
+                          + <span class="project-add-label">{t("Add agent")}</span>
+                        </button>
+                      )}
+                    </Show>
+                    <Show when={section.project}>
+                      <button
+                        type="button"
+                        class="project-delete"
+                        aria-label={t("Delete project {name}", { name: section.label })}
+                        title={t("Delete project {name}", { name: section.label })}
+                        onClick={() => {
+                          if (section.project) void props.onDeleteProject(section.project.id);
+                        }}
+                      >
+                        ×
+                      </button>
+                    </Show>
+                  </div>
                 </Show>
-              </button>
+                <Show when={section.project && !collapsedProjects().includes(section.key)}>
+                  <div
+                    class="project-tabs"
+                    role="tablist"
+                    aria-label={t("Views of {name}", { name: section.label })}
+                  >
+                    <For
+                      each={[
+                        { id: "agents" as const, label: "Agents" },
+                        { id: "queue" as const, label: "Queue" },
+                        { id: "activity" as const, label: "Activity" },
+                      ]}
+                    >
+                      {(tab) => (
+                        <button
+                          type="button"
+                          role="tab"
+                          id={`project-tab-${section.key}-${tab.id}`}
+                          aria-controls={`project-panel-${section.key}-${tab.id}`}
+                          aria-selected={viewFor(section.key) === tab.id}
+                          tabIndex={viewFor(section.key) === tab.id ? 0 : -1}
+                          onClick={() => selectView(section.key, tab.id)}
+                          onKeyDown={(event) => tabKeys(event, section.key)}
+                        >
+                          {t(tab.label)}
+                          <Show when={tab.id === "queue"}>
+                            <span aria-hidden="true">{pendingForProject(section.key)}</span>
+                          </Show>
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                  <Show when={viewFor(section.key) === "queue"}>
+                    <div
+                      role="tabpanel"
+                      id={`project-panel-${section.key}-queue`}
+                      aria-labelledby={`project-tab-${section.key}-queue`}
+                    >
+                      <ProjectQueue
+                        projectId={section.key}
+                        embedded
+                        open={true}
+                        onOpenChange={() => undefined}
+                        name={section.label}
+                        bots={props.bots.filter((bot) => bot.projectId === section.key)}
+                        allBots={props.bots}
+                        queues={props.queues}
+                        errors={props.queueErrors}
+                        onRefresh={props.onRefreshQueue}
+                        onSelectAgent={props.onSelectBot}
+                        onCancel={props.onCancelQueuedMessage}
+                        onResume={props.onResumeQueue}
+                      />
+                    </div>
+                  </Show>
+                  <Show when={viewFor(section.key) === "activity"}>
+                    <div
+                      role="tabpanel"
+                      id={`project-panel-${section.key}-activity`}
+                      aria-labelledby={`project-tab-${section.key}-activity`}
+                    >
+                      <ProjectActivity
+                        projectId={section.key}
+                        bots={props.bots.filter((bot) => bot.projectId === section.key)}
+                        queues={props.queues}
+                        attentionBotIds={props.attentionBotIds}
+                        workingBotIds={Object.entries(props.agentStates)
+                          .filter(([, state]) => state.kind === "working")
+                          .map(([id]) => id)}
+                        onSelect={props.onSelectBot}
+                      />
+                    </div>
+                  </Show>
+                </Show>
+                <Show
+                  when={
+                    !collapsedProjects().includes(section.key) &&
+                    (!section.project || viewFor(section.key) === "agents")
+                  }
+                >
+                  <section
+                    class="project-agent-list"
+                    role={section.project ? "tabpanel" : undefined}
+                    id={section.project ? `project-panel-${section.key}-agents` : undefined}
+                    aria-labelledby={
+                      section.project ? `project-tab-${section.key}-agents` : undefined
+                    }
+                  >
+                    <For each={section.rows}>
+                      {({ bot, depth }) => (
+                        <button
+                          type="button"
+                          class="bot-row"
+                          style={{ "--tree-depth": String(depth) }}
+                          classList={{
+                            "bot-row-child": depth > 0,
+                            "bot-row-active": props.activeBotId === bot.id,
+                            "bot-row-menu-open": contextMenu()?.botId === bot.id,
+                          }}
+                          aria-pressed={props.activeBotId === bot.id}
+                          onClick={() => props.onSelectBot(bot.id)}
+                          onContextMenu={(event) => {
+                            event.preventDefault();
+                            openContextMenu(bot.id, event.clientX, event.clientY);
+                          }}
+                          onKeyDown={(event) => {
+                            if (
+                              event.key !== "ContextMenu" &&
+                              !(event.shiftKey && event.key === "F10")
+                            ) {
+                              return;
+                            }
+                            event.preventDefault();
+                            const bounds = event.currentTarget.getBoundingClientRect();
+                            openContextMenu(bot.id, bounds.left + 28, bounds.top + 32);
+                          }}
+                        >
+                          <span class="bot-row-avatar">
+                            <AgentAvatar
+                              bot={bot}
+                              class={
+                                props.agentStates[bot.id]?.kind === "working"
+                                  ? "bot-avatar-working"
+                                  : props.agentStates[bot.id]?.kind === "responded"
+                                    ? "bot-avatar-responded"
+                                    : ""
+                              }
+                            />
+                            <Show when={props.agentStates[bot.id]}>
+                              {(state) => <SidebarAgentIndicator state={state()} />}
+                            </Show>
+                          </span>
+                          <span class="bot-row-copy">
+                            <span class="bot-row-heading">
+                              <strong>{bot.name}</strong>
+                              <span>{bot.time}</span>
+                            </span>
+                            <span class="bot-row-preview">{bot.preview}</span>
+                          </span>
+                          <Show when={props.agentStates[bot.id]}>
+                            {(state) => (
+                              <span class="sr-only">{sidebarAgentStateLabel(state())}</span>
+                            )}
+                          </Show>
+                        </button>
+                      )}
+                    </For>
+                  </section>
+                </Show>
+              </section>
             )}
           </For>
         </Show>
@@ -477,7 +958,7 @@ export function Sidebar(props: SidebarProps) {
           <div
             class="account-popover"
             role="menu"
-            aria-label="Account menu"
+            aria-label={t("Account menu")}
             onPointerDown={(event) => event.stopPropagation()}
           >
             <Show when={props.updateStatus.phase !== "unsupported"}>
@@ -502,7 +983,7 @@ export function Sidebar(props: SidebarProps) {
               disabled={usageLoading() || props.agentStatus.phase !== "ready"}
             >
               <UsageIcon />
-              <span>{usageLoading() ? "Updating usage…" : "Weekly usage"}</span>
+              <span>{usageLoading() ? t("Updating usage…") : t("Weekly usage")}</span>
               <small>{weeklyUsageRemaining() === null ? "—" : `${weeklyUsageRemaining()}%`}</small>
             </button>
             <div class="account-menu-separator" />
@@ -516,26 +997,7 @@ export function Sidebar(props: SidebarProps) {
               }}
             >
               <PermissionsIcon />
-              <span>Providers &amp; permissions</span>
-            </button>
-            <div class="account-menu-separator" />
-            <button
-              type="button"
-              role="menuitem"
-              class="account-menu-row"
-              onClick={() => openExternal("feedback")}
-            >
-              <FeedbackIcon />
-              <span>Send feedback</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="account-menu-row"
-              onClick={() => openExternal("message")}
-            >
-              <MessageIcon />
-              <span>Message</span>
+              <span>{t("Providers & permissions")}</span>
             </button>
             <Show when={popoverError()}>
               {(message) => <p class="account-popover-error">{message()}</p>}
@@ -546,7 +1008,7 @@ export function Sidebar(props: SidebarProps) {
         <button
           type="button"
           class="sidebar-footer"
-          aria-label="Open account menu"
+          aria-label={t("Open account menu")}
           aria-expanded={accountMenuOpen()}
           onClick={toggleAccountMenu}
           onPointerDown={(event) => event.stopPropagation()}
@@ -563,8 +1025,8 @@ export function Sidebar(props: SidebarProps) {
             </Show>
           </span>
           <Show when={updateAvailable()}>
-            <span class="sidebar-update-pill">Update</span>
-            <span class="sr-only">OpenBot update available</span>
+            <span class="sidebar-update-pill">{t("Update")}</span>
+            <span class="sr-only">{t("Update available")}</span>
           </Show>
         </button>
       </div>
@@ -575,7 +1037,7 @@ export function Sidebar(props: SidebarProps) {
             <div
               class="bot-context-menu"
               role="menu"
-              aria-label="Agent actions"
+              aria-label={t("Agent actions")}
               style={{ left: `${menu().x}px`, top: `${menu().y}px` }}
               onPointerDown={(event) => event.stopPropagation()}
             >
@@ -590,7 +1052,7 @@ export function Sidebar(props: SidebarProps) {
                 }}
               >
                 <EditIcon />
-                <span>Edit agent</span>
+                <span>{t("Edit agent")}</span>
               </button>
               <div class="bot-context-separator" />
               <button
@@ -604,7 +1066,7 @@ export function Sidebar(props: SidebarProps) {
                 }}
               >
                 <DeleteIcon />
-                <span>Delete agent</span>
+                <span>{t("Delete agent")}</span>
               </button>
             </div>
           </Portal>
@@ -634,7 +1096,7 @@ export function Sidebar(props: SidebarProps) {
                 />
                 <h2 id="bot-delete-title">Delete {bot().name}?</h2>
                 <p id="bot-delete-description">
-                  This removes the agent, its OpenBot queue, and managed files used only by that
+                  This removes the agent, its message queue, and managed files used only by that
                   conversation. Its workspace and CLI history stay on your Mac.
                 </p>
                 <Show when={deleteError()}>
@@ -646,7 +1108,7 @@ export function Sidebar(props: SidebarProps) {
                     disabled={deleting()}
                     onClick={() => setDeleteTargetId(null)}
                   >
-                    Cancel
+                    {t("Cancel")}
                   </button>
                   <button
                     type="button"
@@ -654,7 +1116,7 @@ export function Sidebar(props: SidebarProps) {
                     disabled={deleting()}
                     onClick={() => void confirmDelete()}
                   >
-                    {deleting() ? "Deleting…" : "Delete"}
+                    {deleting() ? t("Deleting…") : t("Delete")}
                   </button>
                 </div>
               </section>

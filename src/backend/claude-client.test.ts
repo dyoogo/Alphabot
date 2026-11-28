@@ -154,6 +154,134 @@ describe("ClaudeAgentClient", () => {
     await client.stop();
   });
 
+  it("runs restricted threads through the policy hook and asks for outside writes", async () => {
+    root = await mkdtemp(join(tmpdir(), "openbot-claude-policy-"));
+    const executable = await writeTestClaude(join(root, "claude"));
+    const output = new TestQueue<SDKMessage>();
+    const generator = output[Symbol.asyncIterator]() as Query;
+    Object.assign(generator, {
+      [Symbol.asyncIterator]: () => generator,
+      interrupt: async () => undefined,
+      close: () => output.close(),
+    });
+    const captured: Array<Parameters<typeof import("@anthropic-ai/claude-agent-sdk").query>[0]> =
+      [];
+    const client = new ClaudeAgentClient({ executable, version: "2.1.231" }, (params) => {
+      captured.push(params);
+      return generator;
+    });
+    const approvals: Array<{ id: string | number; params: unknown }> = [];
+    client.on("request", (request) => {
+      approvals.push(request);
+      client.respond(request.id, { decision: "deny" });
+    });
+    client.start();
+    const workspace = join(root, "workspace");
+    await client.request("thread/start", {
+      cwd: workspace,
+      runtimeWorkspaceRoots: [workspace],
+      alphaSecurity: { mode: "restricted", readRoots: [workspace], writeRoots: [workspace] },
+    });
+    const options = captured[0]?.options;
+    expect(options).toMatchObject({ permissionMode: "default", settingSources: [] });
+    expect(options?.allowDangerouslySkipPermissions).toBeUndefined();
+    const hook = options?.hooks?.PreToolUse?.[0]?.hooks[0];
+    expect(hook).toBeTypeOf("function");
+    const call = (tool_name: string, tool_input: unknown) =>
+      hook?.(
+        {
+          hook_event_name: "PreToolUse",
+          tool_name,
+          tool_input,
+          tool_use_id: "synthetic",
+          session_id: "s",
+          transcript_path: "",
+          cwd: workspace,
+        } as never,
+        "synthetic",
+        { signal: new AbortController().signal },
+      );
+
+    await expect(call("Write", { file_path: join(workspace, "a.txt") })).resolves.toMatchObject({
+      hookSpecificOutput: { permissionDecision: "allow" },
+    });
+    expect(approvals).toHaveLength(0);
+    await expect(call("Write", { file_path: join(root, "outside.txt") })).resolves.toMatchObject({
+      hookSpecificOutput: { permissionDecision: "deny" },
+    });
+    expect(approvals).toEqual([
+      expect.objectContaining({
+        method: "alpha/approval/request",
+        params: expect.objectContaining({ tool: "Write" }),
+      }),
+    ]);
+
+    // Explicit full access keeps the inherited behavior; missing policy input fails closed.
+    await client.request("thread/start", {
+      cwd: workspace,
+      runtimeWorkspaceRoots: [workspace],
+      alphaSecurity: { mode: "full-access", readRoots: [], writeRoots: [] },
+    });
+    expect(captured[1]?.options).toMatchObject({ permissionMode: "bypassPermissions" });
+    await client.request("thread/start", { cwd: workspace, runtimeWorkspaceRoots: [workspace] });
+    expect(captured[2]?.options).toMatchObject({ permissionMode: "default" });
+    await client.stop();
+  });
+
+  it("denies edits for coordinate-only Claude agents without asking", async () => {
+    root = await mkdtemp(join(tmpdir(), "openbot-claude-coordinator-"));
+    const executable = await writeTestClaude(join(root, "claude"));
+    const output = new TestQueue<SDKMessage>();
+    const generator = output[Symbol.asyncIterator]() as Query;
+    Object.assign(generator, {
+      [Symbol.asyncIterator]: () => generator,
+      interrupt: async () => undefined,
+      close: () => output.close(),
+    });
+    const captured: Array<Parameters<typeof import("@anthropic-ai/claude-agent-sdk").query>[0]> =
+      [];
+    const client = new ClaudeAgentClient({ executable, version: "2.1.231" }, (params) => {
+      captured.push(params);
+      return generator;
+    });
+    const asked: unknown[] = [];
+    client.on("request", (request) => asked.push(request));
+    client.start();
+    const workspace = join(root, "workspace");
+    await client.request("thread/start", {
+      cwd: workspace,
+      runtimeWorkspaceRoots: [workspace],
+      alphaSecurity: {
+        mode: "restricted",
+        canModify: false,
+        readRoots: [workspace],
+        writeRoots: [],
+      },
+    });
+    const hook = captured[0]?.options?.hooks?.PreToolUse?.[0]?.hooks[0];
+    const result = await hook?.(
+      {
+        hook_event_name: "PreToolUse",
+        tool_name: "Write",
+        tool_input: { file_path: join(workspace, "server.js") },
+        tool_use_id: "synthetic",
+        session_id: "s",
+        transcript_path: "",
+        cwd: workspace,
+      } as never,
+      "synthetic",
+      { signal: new AbortController().signal },
+    );
+    expect(result).toMatchObject({
+      hookSpecificOutput: {
+        permissionDecision: "deny",
+        permissionDecisionReason: expect.stringContaining("openbot.send_message"),
+      },
+    });
+    expect(asked).toHaveLength(0);
+    await client.stop();
+  });
+
   it("uses a complete assistant message when Claude omits stream deltas", async () => {
     const { client, notifications, output, threadId } = await createHarness();
     const turnId = "11111111-1111-4111-8111-111111111111";

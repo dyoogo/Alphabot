@@ -30,6 +30,169 @@ afterEach(async () => {
 });
 
 describe("MailboxStore", () => {
+  it("records notify-only replies without queueing a turn and reports reply batches", async () => {
+    const sent = await store.enqueue({
+      sender: { kind: "bot", botId: "chief" },
+      recipientBotIds: ["a", "b", "c"],
+      text: "Report status.",
+    });
+    const [a, b, c] = sent.deliveries;
+    expect(store.replyBatch(sent.messageId)).toEqual({ pending: 3, notified: [], unfinished: [] });
+    await store.markStarting(a.id);
+    await store.markRunning(a.id, "turn-a");
+    await store.markTerminal(a.id, "completed");
+    const silent = await store.enqueue({
+      sender: { kind: "bot", botId: "a" },
+      recipientBotIds: ["chief"],
+      text: "A is done.",
+      replyToMessageId: sent.messageId,
+      notifyOnly: true,
+    });
+    expect(store.listQueue("chief").deliveries).toEqual([
+      expect.objectContaining({ id: silent.deliveries[0].id, status: "completed" }),
+    ]);
+    await store.cancel("b", b.id);
+    expect(store.replyBatch(sent.messageId)).toEqual({
+      pending: 1,
+      notified: [{ botId: "a", text: "A is done." }],
+      unfinished: [{ botId: "b", status: "cancelled" }],
+    });
+    await store.markStarting(c.id);
+    await store.markRunning(c.id, "turn-c");
+    await store.markTerminal(c.id, "failed", "synthetic failure");
+    expect(store.replyBatch(sent.messageId)).toMatchObject({
+      pending: 0,
+      unfinished: [
+        { botId: "b", status: "cancelled" },
+        { botId: "c", status: "failed" },
+      ],
+    });
+    // The notification flag survives a restart.
+    const reopened = new MailboxStore(join(root, "user-data"), join(root, "Shared"));
+    await reopened.initialize();
+    expect(reopened.replyBatch(sent.messageId).notified).toEqual([
+      { botId: "a", text: "A is done." },
+    ]);
+  });
+  it("preserves external provenance through agent reply chains for hiring checks", async () => {
+    const external = await store.enqueue({
+      sender: { kind: "external", clientName: "Synthetic event" },
+      recipientBotIds: ["chief"],
+      text: "External payload",
+    });
+    const delegated = await store.enqueue({
+      sender: { kind: "bot", botId: "chief" },
+      recipientBotIds: ["worker"],
+      text: "Work",
+      replyToMessageId: external.messageId,
+    });
+    const reply = await store.enqueue({
+      sender: { kind: "bot", botId: "worker" },
+      recipientBotIds: ["chief"],
+      text: "Result",
+      replyToMessageId: delegated.messageId,
+    });
+    expect(store.chainHasExternal(reply.messageId)).toBe(true);
+    const user = await store.enqueue({
+      sender: { kind: "user" },
+      recipientBotIds: ["chief"],
+      text: "Trusted user request",
+    });
+    expect(store.chainHasExternal(user.messageId)).toBe(false);
+  });
+  it("deletes a queued user message from chat and FIFO, purges its local payload and persists tombstones", async () => {
+    const first = await store.enqueue({
+      sender: { kind: "user" },
+      recipientBotIds: ["chief"],
+      text: "delete this request",
+    });
+    const next = await store.enqueue({
+      sender: { kind: "user" },
+      recipientBotIds: ["chief"],
+      text: "keep this request",
+    });
+    await store.deleteConversationMessage("chief", first.deliveries[0].id);
+    expect(store.conversationMessages("chief").map((item) => item.text)).toEqual([
+      "keep this request",
+    ]);
+    expect(store.listQueue("chief").deliveries.map((item) => item.id)).toEqual([
+      next.deliveries[0].id,
+    ]);
+    expect(store.nextQueued("chief")?.delivery.id).toBe(next.deliveries[0].id);
+    expect(store.nextQueued("chief")?.delivery.position).toBe(1);
+    const raw = await readFile(join(root, "user-data", "mailbox.json"), "utf8");
+    expect(raw).not.toContain("delete this request");
+    const reopened = new MailboxStore(join(root, "user-data"), join(root, "Shared"));
+    await reopened.initialize();
+    expect(reopened.isMessageDeleted("chief", first.deliveries[0].id)).toBe(true);
+    expect(reopened.listQueue("chief").deliveries).toHaveLength(1);
+  });
+  it("deleting an outgoing card cancels every unsent recipient while keeping delivered conversations", async () => {
+    const sent = await store.enqueue({
+      sender: { kind: "bot", botId: "chief" },
+      recipientBotIds: ["a", "b"],
+      text: "shared task",
+      idempotencyKey: "thread:turn:call",
+    });
+    await store.markStarting(sent.deliveries[0].id);
+    await store.markRunning(sent.deliveries[0].id, "turn-a");
+    await store.markTerminal(sent.deliveries[0].id, "completed");
+    await store.deleteConversationMessage("chief", "outbox-" + sent.messageId);
+    expect(store.conversationMessages("chief")).toEqual([]);
+    expect(store.conversationMessages("a")[0]?.text).toBe("shared task");
+    expect(store.listQueue("b").deliveries).toEqual([]);
+    expect(store.nextQueued("b")).toBeNull();
+    const replay = await store.enqueue({
+      sender: { kind: "bot", botId: "chief" },
+      recipientBotIds: ["a", "b"],
+      text: "shared task",
+      idempotencyKey: "thread:turn:call",
+    });
+    expect(replay.messageId).toBe(sent.messageId);
+    expect(store.nextQueued("b")).toBeNull();
+  });
+  it("deleting one incoming delivery does not delete another recipient or its sender", async () => {
+    const sent = await store.enqueue({
+      sender: { kind: "bot", botId: "chief" },
+      recipientBotIds: ["a", "b"],
+      text: "shared",
+    });
+    await store.deleteConversationMessage("a", sent.deliveries[0].id);
+    expect(store.conversationMessages("a")).toEqual([]);
+    expect(store.conversationMessages("chief")).toHaveLength(1);
+    expect(store.nextQueued("b")).not.toBeNull();
+    await store.markStarting(sent.deliveries[1].id);
+    await expect(store.deleteConversationMessage("b", sent.deliveries[1].id)).rejects.toThrow(
+      "Stop the active task",
+    );
+  });
+  it("restores the message and queue when persisting deletion fails", async () => {
+    const sent = await store.enqueue({
+      sender: { kind: "user" },
+      recipientBotIds: ["chief"],
+      text: "keep on failure",
+    });
+    const file = join(root, "user-data", "mailbox.json");
+    const backup = file + ".backup";
+    await rename(file, backup);
+    await mkdir(file);
+    await expect(store.deleteConversationMessage("chief", sent.deliveries[0].id)).rejects.toThrow();
+    expect(store.isMessageDeleted("chief", sent.deliveries[0].id)).toBe(false);
+    expect(store.nextQueued("chief")?.delivery.text).toBe("keep on failure");
+    await rmdir(file);
+    await rename(backup, file);
+  });
+  it("keeps another agent's outgoing history when its recipient is deleted", async () => {
+    const sent = await store.enqueue({
+      sender: { kind: "bot", botId: "outside" },
+      recipientBotIds: ["removed"],
+      text: "foreign conversation",
+    });
+    await store.deleteBotData("removed");
+    expect(store.conversationMessages("outside")[0]?.id).toBe("outbox-" + sent.messageId);
+    expect(store.conversationMessages("outside")[0]?.text).toBe("foreign conversation");
+  });
+
   it("copies attachments once and fans out independent FIFO deliveries", async () => {
     const original = join(root, "report.csv");
     await writeFile(original, "account,value\nAcme,42\n");
@@ -48,6 +211,22 @@ describe("MailboxStore", () => {
     const second = store.getDelivery(receipt.deliveries[1].id);
     expect(first?.delivery.attachments[0]?.id).toBe(second?.delivery.attachments[0]?.id);
     await expect(access(first?.managedAttachments[0]?.path ?? "missing")).resolves.toBeUndefined();
+  });
+
+  it("persists external MCP senders across restarts", async () => {
+    const receipt = await store.enqueue({
+      sender: { kind: "external", clientName: "synthetic-client/1.0" },
+      recipientBotIds: ["chief"],
+      text: "Synthetic external request",
+    });
+    const reopened = new MailboxStore(join(root, "user-data"), join(root, "Shared"));
+    await reopened.initialize();
+    const delivery = reopened.getDelivery(receipt.deliveries[0].id);
+    expect(delivery?.delivery.sender).toEqual({
+      kind: "external",
+      clientName: "synthetic-client/1.0",
+    });
+    expect(reopened.listQueue("chief").deliveries).toHaveLength(1);
   });
 
   it("persists cancellation, pause state, and idempotent agent sends", async () => {
@@ -333,5 +512,85 @@ describe("MailboxStore", () => {
     expect(restored.conversationMessages("chief")[0]?.exchange?.deliveries).toEqual(
       expect.arrayContaining([expect.objectContaining({ status: "running" })]),
     );
+  });
+});
+
+describe("queued user message editing", () => {
+  it("preserves identity, references and attachments, blocks starting during save and survives restart", async () => {
+    const source = join(root, "draft-note.txt");
+    await writeFile(source, "synthetic attachment");
+    const drafts = await store.prepareAttachments([source]);
+    const receipt = await store.enqueue({
+      sender: { kind: "user" },
+      recipientBotIds: ["chief"],
+      text: "Original request",
+      draftIds: drafts.map((item) => item.id),
+      replyToMessageId: "parent-reference",
+    });
+    const id = receipt.deliveries[0].id;
+    const before = store.getDelivery(id)?.delivery;
+    const saving = store.editQueued("chief", id, " Revised request ", "Original request");
+    expect(store.nextQueued("chief")).toBeNull();
+    await expect(store.markStarting(id)).rejects.toThrow(/being edited/);
+    await saving;
+    const after = store.getDelivery(id)?.delivery;
+    expect(after).toEqual({ ...before, text: "Revised request" });
+    expect(store.nextQueued("chief")?.delivery.id).toBe(id);
+    const reloaded = new MailboxStore(join(root, "user-data"), join(root, "Shared"));
+    await reloaded.initialize();
+    expect(reloaded.getDelivery(id)?.delivery).toEqual(after);
+    expect(reloaded.conversationMessages("chief").find((item) => item.id === id)?.text).toBe(
+      "Revised request",
+    );
+  });
+
+  it("refuses wrong recipients, stale edits, running work, agent messages and multicast", async () => {
+    const own = await store.enqueue({
+      sender: { kind: "user" },
+      recipientBotIds: ["chief"],
+      text: "Original",
+    });
+    const id = own.deliveries[0].id;
+    await expect(store.editQueued("other", id, "Change", "Original")).rejects.toThrow(/waiting/);
+    await expect(store.editQueued("chief", id, "Change", "stale")).rejects.toThrow(/changed/);
+    await expect(store.editQueued("chief", id, " ", "Original")).rejects.toThrow(/Write a message/);
+    await store.markStarting(id);
+    await expect(store.editQueued("chief", id, "Change", "Original")).rejects.toThrow(/waiting/);
+    const agent = await store.enqueue({
+      sender: { kind: "bot", botId: "worker" },
+      recipientBotIds: ["chief"],
+      text: "Agent result",
+    });
+    await expect(
+      store.editQueued("chief", agent.deliveries[0].id, "Change", "Agent result"),
+    ).rejects.toThrow(/your own/);
+    const multicast = await store.enqueue({
+      sender: { kind: "user" },
+      recipientBotIds: ["chief", "worker"],
+      text: "Shared",
+    });
+    await expect(
+      store.editQueued("chief", multicast.deliveries[0].id, "Change", "Shared"),
+    ).rejects.toThrow(/multiple recipients/);
+    expect(store.getDelivery(id)?.delivery.text).toBe("Original");
+  });
+
+  it("restores the original text after a real atomic-write failure", async () => {
+    const receipt = await store.enqueue({
+      sender: { kind: "user" },
+      recipientBotIds: ["chief"],
+      text: "Original",
+    });
+    const id = receipt.deliveries[0].id;
+    const statePath = join(root, "user-data", "mailbox.json");
+    await rename(statePath, `${statePath}.backup`);
+    await mkdir(statePath);
+    await expect(store.editQueued("chief", id, "Revised", "Original")).rejects.toThrow();
+    expect(store.nextQueued("chief")?.delivery.text).toBe("Original");
+    await rmdir(statePath);
+    await rename(`${statePath}.backup`, statePath);
+    const reloaded = new MailboxStore(join(root, "user-data"), join(root, "Shared"));
+    await reloaded.initialize();
+    expect(reloaded.getDelivery(id)?.delivery.text).toBe("Original");
   });
 });

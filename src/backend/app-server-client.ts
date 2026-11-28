@@ -1,6 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import type { AgentProvider } from "./agent-client";
+import { providerChildEnv } from "./child-env";
 import { JsonLineDecoder } from "./jsonl";
 import {
   type AppServerNotification,
@@ -35,20 +36,49 @@ export class AppServerError extends Error {
   }
 }
 
+/** Options that let the same JSON-RPC-over-stdio transport drive other local agent CLIs (ACP). */
+export interface JsonRpcProcessOptions {
+  provider?: AgentProvider;
+  /** Used in process errors, e.g. "Codex App Server exited". */
+  label?: string;
+  /** Used in timeout errors; AgentService matches "Codex request timed out". */
+  requestLabel?: string;
+  args?: string[];
+  /** ACP requires the jsonrpc field; the Codex App Server does not. */
+  jsonrpc?: boolean;
+  env?: NodeJS.ProcessEnv;
+  cwd?: string;
+}
+
 export class CodexAppServerClient extends EventEmitter<ClientEvents> {
-  readonly provider: AgentProvider = "codex";
+  readonly provider: AgentProvider;
   readonly #executable: string;
   readonly #requestTimeoutMs: number;
+  readonly #label: string;
+  readonly #requestLabel: string;
+  readonly #args: string[];
+  readonly #jsonrpc: boolean;
+  readonly #env: NodeJS.ProcessEnv;
+  readonly #cwd: string | undefined;
   #decoder = new JsonLineDecoder();
   readonly #pending = new Map<RequestId, PendingRequest>();
   #process: ChildProcessWithoutNullStreams | null = null;
   #nextId = 1;
   #stopping = false;
 
-  constructor(executable: string, requestTimeoutMs = 30_000) {
+  constructor(executable: string, requestTimeoutMs = 30_000, options: JsonRpcProcessOptions = {}) {
     super();
     this.#executable = executable;
     this.#requestTimeoutMs = requestTimeoutMs;
+    this.provider = options.provider ?? "codex";
+    this.#label = options.label ?? "Codex App Server";
+    this.#requestLabel = options.requestLabel ?? "Codex";
+    this.#args = options.args ?? ["app-server", "--listen", "stdio://"];
+    this.#jsonrpc = options.jsonrpc ?? false;
+    // ACP agents such as OpenCode read many providers' keys, so only Codex is filtered by default.
+    this.#env =
+      options.env ?? (this.provider === "codex" ? providerChildEnv("codex") : process.env);
+    this.#cwd = options.cwd;
   }
 
   get running(): boolean {
@@ -60,9 +90,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     this.#stopping = false;
     this.#decoder = new JsonLineDecoder();
-    const child = spawn(this.#executable, ["app-server", "--listen", "stdio://"], {
+    const child = spawn(this.#executable, this.#args, {
       stdio: ["pipe", "pipe", "pipe"],
-      env: process.env,
+      env: this.#env,
+      ...(this.#cwd ? { cwd: this.#cwd } : {}),
       shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(this.#executable),
       windowsHide: true,
     });
@@ -72,7 +103,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       try {
         for (const message of this.#decoder.push(chunk)) this.#handleMessage(message);
       } catch (error) {
-        this.#fail(new Error(`Codex protocol error: ${String(error)}`), child);
+        this.#fail(new Error(`${this.#label} protocol error: ${String(error)}`), child);
       }
     });
 
@@ -84,7 +115,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     child.once("error", (error) => this.#fail(error, child));
     child.once("exit", (code, signal) => {
       const suffix = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
-      this.#fail(new Error(`Codex App Server exited with ${suffix}.`), child);
+      this.#fail(new Error(`${this.#label} exited with ${suffix}.`), child);
     });
   }
 
@@ -97,7 +128,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     for (const pending of this.#pending.values()) {
       clearTimeout(pending.timeout);
-      pending.reject(new Error("Codex App Server stopped."));
+      pending.reject(new Error(`${this.#label} stopped.`));
     }
     this.#pending.clear();
 
@@ -121,7 +152,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     return new Promise<T>((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.#pending.delete(id);
-        reject(new Error(`Codex request timed out: ${method}`));
+        reject(new Error(`${this.#requestLabel} request timed out: ${method}`));
       }, timeoutMs);
 
       this.#pending.set(id, {
@@ -154,9 +185,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   #write(message: unknown): void {
     if (!this.running || !this.#process) {
-      throw new Error("Codex App Server is not running.");
+      throw new Error(`${this.#label} is not running.`);
     }
-    this.#process.stdin.write(`${JSON.stringify(message)}\n`);
+    const framed = this.#jsonrpc && isRecord(message) ? { jsonrpc: "2.0", ...message } : message;
+    this.#process.stdin.write(`${JSON.stringify(framed)}\n`);
   }
 
   #handleMessage(message: RpcMessage): void {

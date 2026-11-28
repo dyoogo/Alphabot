@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,6 +13,43 @@ afterEach(async () => {
 });
 
 describe("BotStore", () => {
+  it("restores an agent when saving its deletion fails and allows retry", async () => {
+    const root = await mkdtemp(join(tmpdir(), "alpha-delete-fail-"));
+    temporaryRoots.push(root);
+    const userData = join(root, "data");
+    const store = new BotStore(userData, join(root, "home"));
+    await store.initialize();
+    const bot = await store.createBot({ name: "Keep on failure" });
+    const file = join(userData, "bots.json");
+    const backup = `${file}.backup`;
+    await rename(file, backup);
+    await mkdir(file);
+    await expect(store.deleteBot(bot.id)).rejects.toThrow();
+    expect(store.list().some((item) => item.id === bot.id)).toBe(true);
+    await rm(file, { recursive: true });
+    await rename(backup, file);
+    await store.deleteBot(bot.id);
+    expect(store.list()).toEqual([]);
+  });
+  it("never recreates an agent the user deleted, even after a restart", async () => {
+    const root = await mkdtemp(join(tmpdir(), "alpha-tombstone-"));
+    try {
+      const store = new BotStore(join(root, "user-data"), join(root, "home"));
+      await store.initialize();
+      const bot = await store.createBot({ name: "QA" });
+      await store.deleteBot(bot.id);
+      await expect(store.getOrCreate(bot.id)).rejects.toThrow(/deleted/);
+      const reopened = new BotStore(join(root, "user-data"), join(root, "home"));
+      await reopened.initialize();
+      await expect(reopened.getOrCreate(bot.id)).rejects.toThrow(/deleted/);
+      expect(reopened.list().some((item) => item.id === bot.id)).toBe(false);
+      // Ordinary ids still work as before.
+      await expect(reopened.getOrCreate("chief")).resolves.toMatchObject({ id: "chief" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("starts a new user with no agents", async () => {
     const root = await mkdtemp(join(tmpdir(), "openbot-store-"));
     temporaryRoots.push(root);

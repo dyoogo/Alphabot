@@ -1,5 +1,11 @@
 # Alpha test report
 
+## Low-consumption laboratory — 2026-11-26
+
+Full application check exit 0: 15 files / 146 tests passed, lint, both typechecks, real browser smoke and build. New regression proves an explicit missing Codex override does not fall through to the real Store installation. Real Store discovery was separately checked with --version only (0.171.0). Initial lint failed on generated worktrees; .alpha-lab exclusion fixed the scope, no application test was removed.
+
+Independent .alpha-lab/project: node --test exit 0, 6 passed, including validation, immutable completion, idempotence, missing IDs and mixed/empty summaries. Eight distinct Git worktrees/branches verified. Offline setup rerun preserved all nine records without duplicating the eight new profiles; all new thread IDs null, mailbox empty. Package verifier exit 0; real profile hash unchanged. No inference, measured token reduction or automatic delegation test. Evidence: docs/audit/low-consumption-team.json and commands.jsonl.
+
 ## Agent teams and dynamic model discovery — 2026-11-26
 
 Implemented the user's requested per-agent setup: plus → Create new agent → template/name/specialty/instructions → Codex or Claude → Criar agente. Ten editable specialist templates plus Custom create inactive, real persisted profiles; saving does not start a provider or send a message. Repeated providers are allowed. New CreateBotInput is validated through trusted IPC/preload and stored with independent IDs/workspaces. Optional profileConfigured preserves older JSON records and avoids overwriting configured template instructions with generic onboarding. The global default provider is not changed by individual selections.

@@ -1,0 +1,11 @@
+﻿{
+    "executable":  "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-coordinator2-20261127\\AlphaStudioAI.exe",
+    "shortcut":  "C:\\Users\\DiogoMoura\\Desktop\\Alpha Studio AI.lnk",
+    "previousExecutable":  "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-coordinator-20261127\\AlphaStudioAI.exe",
+    "sha256":  "661073969EF3175021A4B2ED61768D9D51369D744D5937839ACBFD8F9AB2C412",
+    "verified":  true,
+    "realProfileUnchanged":  true,
+    "signed":  false,
+    "coordinatorOnly":  true,
+    "deletedAgentTombstones":  true
+}

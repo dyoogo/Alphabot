@@ -1,5 +1,6 @@
 import { createEffect, For, Show } from "solid-js";
 import type { AgentProviderId, AgentProviderState } from "../../../shared/ipc";
+import { t } from "../i18n";
 
 export interface ProviderPickerOption {
   id: AgentProviderId;
@@ -95,10 +96,10 @@ export function ProviderPicker(props: ProviderPickerProps) {
 }
 
 function providerStatusLabel(state: AgentProviderState): string {
-  if (state === "available") return "Available";
-  if (state === "sign-in-required") return "Sign in required";
-  if (state === "not-installed") return "Not installed";
-  if (state === "outdated") return "Update required";
-  if (state === "error") return "Unavailable";
-  return "Checking";
+  if (state === "available") return t("Available");
+  if (state === "sign-in-required") return t("Sign in required");
+  if (state === "not-installed") return t("Not installed");
+  if (state === "outdated") return t("Update required");
+  if (state === "error") return t("Unavailable");
+  return t("Checking");
 }

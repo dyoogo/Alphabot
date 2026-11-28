@@ -9,7 +9,9 @@
       "!coverage",
       "!.alpha-tools",
       "!.alpha-runtime",
-      "!docs/audit"
+      "!.alpha-lab",
+      "!docs/audit",
+      "!src/shared/vendor"
     ]
   },
   "formatter": {

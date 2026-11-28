@@ -6,7 +6,8 @@ import type {
   AgentProviderStatus,
   AgentStatus,
 } from "../../../shared/ipc";
-import { isClaudeModel } from "../../../shared/ipc";
+import { OPENCODE_MODEL_PREFIX, PROVIDER_LABELS, providerOfModel } from "../../../shared/ipc";
+import { t } from "../i18n";
 
 interface ProviderModelPickerProps {
   value: AgentModelId;
@@ -20,10 +21,16 @@ interface ProviderModelPickerProps {
   onChange: (model: AgentModelId) => void;
 }
 
-const PROVIDERS: AgentProviderId[] = ["claude", "codex"];
+const PROVIDERS: AgentProviderId[] = ["claude", "codex", "opencode"];
 const DEFAULT_MODELS: Record<AgentProviderId, AgentModelId> = {
   claude: "claude-opus-5",
   codex: "gpt-5.6-luna",
+  opencode: `${OPENCODE_MODEL_PREFIX}default`,
+};
+const CLI_NAMES: Record<AgentProviderId, string> = {
+  claude: "Claude Code",
+  codex: "Codex CLI",
+  opencode: "OpenCode CLI (ACP)",
 };
 
 export function ProviderModelPicker(props: ProviderModelPickerProps) {
@@ -113,7 +120,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
         type="button"
         class="provider-model-trigger"
         classList={{ "provider-model-trigger-field": field() }}
-        aria-label={`${props.ariaLabel ?? "Agent model"}: ${triggerModelName()}`}
+        aria-label={`${props.ariaLabel ?? t("Agent model")}: ${triggerModelName()}`}
         aria-haspopup="dialog"
         aria-expanded={open()}
         disabled={props.disabled}
@@ -150,7 +157,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
         <div
           class="provider-model-popover"
           role="dialog"
-          aria-label="Choose agent model"
+          aria-label={t("Choose agent model")}
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
             event.preventDefault();
@@ -161,7 +168,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
           <div
             class="provider-model-rail"
             role="tablist"
-            aria-label="Model providers"
+            aria-label={t("Model providers")}
             aria-orientation="vertical"
           >
             <For each={PROVIDERS}>
@@ -306,26 +313,26 @@ function providerAvailability(
 function providerSummary(provider: AgentProviderId, status: AgentProviderStatus): string {
   if (status.state === "available") {
     return status.version
-      ? `${status.version} (${provider === "claude" ? "Claude Code" : "Codex CLI"})`
-      : `${provider === "claude" ? "Claude Code" : "Codex CLI"} ready`;
+      ? `${status.version} (${CLI_NAMES[provider]})`
+      : `${CLI_NAMES[provider]} ready`;
   }
   return status.message ?? providerStatusLabel(status.state);
 }
 
 function providerStatusLabel(state: AgentProviderStatus["state"]): string {
-  if (state === "sign-in-required") return "Sign in required";
-  if (state === "not-installed") return "Not installed";
-  if (state === "outdated") return "Update required";
-  if (state === "error") return "Unavailable";
-  return "Checking";
+  if (state === "sign-in-required") return t("Sign in required");
+  if (state === "not-installed") return t("Not installed");
+  if (state === "outdated") return t("Update required");
+  if (state === "error") return t("Unavailable");
+  return t("Checking");
 }
 
 function providerName(provider: AgentProviderId): string {
-  return provider === "claude" ? "Claude" : "Codex";
+  return PROVIDER_LABELS[provider];
 }
 
 function providerForModel(model: AgentModelId): AgentProviderId {
-  return isClaudeModel(model) ? "claude" : "codex";
+  return providerOfModel(model);
 }
 
 function displayModelName(name: string | undefined, fallback: string): string {
@@ -338,6 +345,45 @@ function displayModelName(name: string | undefined, fallback: string): string {
 }
 
 function ProviderMark(props: { provider: AgentProviderId; large?: boolean }) {
+  return (
+    <Show when={props.provider !== "opencode"} fallback={<AcpMark large={props.large} />}>
+      <OpenAiOrClaudeMark provider={props.provider} large={props.large} />
+    </Show>
+  );
+}
+
+/** Neutral mark for ACP agents (not a third-party logo). */
+function AcpMark(props: { large?: boolean }) {
+  return (
+    <svg
+      class="provider-model-mark provider-model-mark-acp"
+      classList={{ "provider-model-mark-large": props.large }}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <rect
+        x="2.5"
+        y="4"
+        width="19"
+        height="16"
+        rx="3.5"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+      />
+      <path
+        d="m7 10 3 2.5L7 15M12.5 15.5H17"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  );
+}
+
+function OpenAiOrClaudeMark(props: { provider: AgentProviderId; large?: boolean }) {
   return (
     <Show
       when={props.provider === "claude"}

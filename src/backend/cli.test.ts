@@ -46,6 +46,17 @@ describe("Claude CLI version parsing", () => {
 });
 
 describe("Windows CLI fallback paths", () => {
+  it("does not discover a real installation when an explicit missing path is configured", async () => {
+    const originalOverride = process.env.OPENBOT_CODEX_PATH;
+    const root = await mkdtemp(join(tmpdir(), "openbot-cli-override-"));
+    temporaryPaths.push(root);
+    try {
+      process.env.OPENBOT_CODEX_PATH = join(root, "missing-codex.exe");
+      await expect(resolveCodexCli()).rejects.toMatchObject({ code: "missing" });
+    } finally {
+      restoreEnvironment("OPENBOT_CODEX_PATH", originalOverride);
+    }
+  });
   it("includes current installer paths", () => {
     const environment = {
       APPDATA: "C:\\Users\\Jane Doe\\AppData\\Roaming",

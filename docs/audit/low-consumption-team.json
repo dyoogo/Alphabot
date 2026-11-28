@@ -1,0 +1,27 @@
+{
+  "checkedAt": "2026-11-27T01:42:16.3596168Z",
+  "configuredProfiles": 8,
+  "preservedPreviousProfiles": 1,
+  "distinctModels": 5,
+  "newAgentThreads": 0,
+  "mailboxMessages": 0,
+  "mailboxDeliveries": 0,
+  "worktrees": 8,
+  "baselineCommit": "06f0566a15a51aec8e0cda7dfb756e3f6e5a2638",
+  "laboratoryTestsPassed": 6,
+  "appTestsPassed": 146,
+  "fullCheckExitCode": 0,
+  "packageExitCode": 0,
+  "packageVerifyExitCode": 0,
+  "idempotenceVerified": true,
+  "inferenceRequests": 0,
+  "limitations": [
+    "No automated delegation",
+    "No measured model consumption or pricing comparison",
+    "Word budgets are guidance; no enforced token cap",
+    "Worktrees are instruction-linked; project registry remains pending",
+    "Inherited provider permissions remain broad"
+  ],
+  "finalPackage": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-low-consumption-20261126-2246\\AlphaStudioAI.exe",
+  "finalNativeVerification": "Interrupted by user Escape; final Dev Codex readiness remains unconfirmed"
+}

@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import type { AgentProviderId, AppSetupState } from "../shared/ipc";
+import { type AgentProviderId, type AppSetupState, isProviderId } from "../shared/ipc";
 
 interface StoredSetup {
   version: 2;
@@ -14,7 +14,7 @@ export async function readSetupState(path: string): Promise<AppSetupState> {
     const parsed = JSON.parse(await readFile(path, "utf8")) as Partial<StoredSetup>;
     if (
       parsed.version !== 2 ||
-      (parsed.preferredProvider !== "codex" && parsed.preferredProvider !== "claude") ||
+      !isProviderId(parsed.preferredProvider) ||
       typeof parsed.completedAt !== "string"
     ) {
       return { ...EMPTY_SETUP };

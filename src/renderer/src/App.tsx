@@ -16,6 +16,7 @@ import type {
   ConversationMessage,
   ConversationSnapshot,
   CreateBotInput,
+  ProjectSummary,
   QueueSnapshot,
   UpdateBotInput,
   UpdateStatus,
@@ -23,10 +24,15 @@ import type {
 import { isAgentProviderReady } from "../../shared/ipc";
 import { Conversation } from "./components/Conversation";
 import { CreateAgentDialog } from "./components/CreateAgentDialog";
+import { DeleteConfirmDialog } from "./components/DeleteConfirmDialog";
 import { InitialSetup } from "./components/InitialSetup";
+import { MobileAccess } from "./components/MobileAccess";
+import { NewProjectDialog } from "./components/NewProjectDialog";
 import { PanelResizer, readPanelWidth, savePanelWidth } from "./components/PanelResizer";
+import { DemoCaptureBar } from "./components/ProjectTools";
 import { Sidebar, type SidebarAgentState } from "./components/Sidebar";
 import { accentForAvatarColor, accentForBot, type BotMessage, type BotProfile } from "./data";
+import { t } from "./i18n";
 
 const FALLBACK_STATUS: AgentStatus = {
   phase: "starting",
@@ -35,6 +41,7 @@ const FALLBACK_STATUS: AgentStatus = {
   providers: [
     { id: "codex", state: "not-started", version: null, message: null },
     { id: "claude", state: "not-started", version: null, message: null },
+    { id: "opencode", state: "not-started", version: null, message: null },
   ],
   capabilities: { chat: "unavailable", browser: "unavailable", computerUse: "unavailable" },
   message: "Starting local agent CLIs…",
@@ -89,6 +96,14 @@ export function App() {
   const [botList, setBotList] = createSignal<BotProfile[]>([]);
   const [modelOptions, setModelOptions] = createSignal<AgentModelOption[]>([]);
   const [activeBotId, setActiveBotId] = createSignal("");
+  const [projects, setProjects] = createSignal<ProjectSummary[]>([]);
+  const [deleteTarget, setDeleteTarget] = createSignal<
+    | { kind: "project"; id: string; name: string; count: number }
+    | { kind: "message"; botId: string; id: string; preview: string }
+    | null
+  >(null);
+  const deletedMessageIds = new Map<string, Set<string>>();
+  const [projectDialogOpen, setProjectDialogOpen] = createSignal(false);
   const [liveMessages, setLiveMessages] = createSignal<Record<string, BotMessage[]>>({});
   const [uiErrors, setUiErrors] = createSignal<Record<string, BotMessage[]>>({});
   const [conversationLoaded, setConversationLoaded] = createSignal<Record<string, boolean>>({});
@@ -99,6 +114,31 @@ export function App() {
   const [unreadReplies, setUnreadReplies] = createSignal<Record<string, number>>({});
   const [recentReplies, setRecentReplies] = createSignal<Record<string, boolean>>({});
   const [queues, setQueues] = createSignal<Record<string, QueueSnapshot>>({});
+  const [queueErrors, setQueueErrors] = createSignal<Record<string, string>>({});
+  const queueRequests = new Map<string, Promise<void>>();
+  const queueVersions = new Map<string, number>();
+  const requestedQueues = new Set<string>();
+  function refreshQueue(botId: string): Promise<void> {
+    const existing = queueRequests.get(botId);
+    if (existing) return existing;
+    requestedQueues.add(botId);
+    const version = queueVersions.get(botId) ?? 0;
+    setQueueErrors((current) => ({ ...current, [botId]: "" }));
+    const request = window.openbot.agent
+      .listQueue(botId)
+      .then((snapshot) => {
+        if ((queueVersions.get(botId) ?? 0) === version) {
+          setQueues((current) => ({ ...current, [botId]: snapshot }));
+        }
+      })
+      .catch(() => {
+        if ((queueVersions.get(botId) ?? 0) === version)
+          setQueueErrors((current) => ({ ...current, [botId]: t("Could not load queue") }));
+      })
+      .finally(() => queueRequests.delete(botId));
+    queueRequests.set(botId, request);
+    return request;
+  }
   const [browserTabs, setBrowserTabs] = createSignal<BrowserTab[]>([]);
   const [activeBrowserTabId, setActiveBrowserTabId] = createSignal<string | null>(null);
   const [browserControlState, setBrowserControlState] = createSignal<BrowserControlState>({
@@ -107,6 +147,11 @@ export function App() {
   const [agentPickerOpen, setAgentPickerOpen] = createSignal(false);
   const [creatingAgent, setCreatingAgent] = createSignal(false);
   const [agentCreationOpen, setAgentCreationOpen] = createSignal(false);
+  const [creationProjectId, setCreationProjectId] = createSignal<string | null>(null);
+  function openAgentCreation(projectId: string | null) {
+    setCreationProjectId(projectId);
+    setAgentCreationOpen(true);
+  }
   const [settingsRequest, setSettingsRequest] = createSignal<{
     botId: string;
     nonce: number;
@@ -178,6 +223,10 @@ export function App() {
         .then(setModelOptions)
         .catch(() => undefined),
       window.openbot.agent
+        .listProjects()
+        .then(setProjects)
+        .catch(() => undefined),
+      window.openbot.agent
         .listBots()
         .then(applyStoredBots)
         .catch((error) => {
@@ -206,12 +255,8 @@ export function App() {
     const botId = activeBotId();
     providerReadyForHistory();
     if (!botId) return;
-    void Promise.all([
-      window.openbot.agent.readConversation(botId),
-      window.openbot.agent.listQueue(botId),
-    ])
-      .then(([snapshot, queue]) => {
-        setQueues((current) => ({ ...current, [botId]: queue }));
+    void Promise.all([window.openbot.agent.readConversation(botId), refreshQueue(botId)])
+      .then(([snapshot]) => {
         scheduleConversation(snapshot);
       })
       .catch((error) => {
@@ -239,6 +284,9 @@ export function App() {
       case "bots-changed":
         applyStoredBots(event.bots);
         return;
+      case "projects-changed":
+        setProjects(event.projects);
+        return;
       case "conversation":
         scheduleConversation(event.snapshot);
         return;
@@ -246,6 +294,8 @@ export function App() {
         applyConversationDelta(event);
         return;
       case "queue-changed":
+        queueVersions.set(event.snapshot.botId, (queueVersions.get(event.snapshot.botId) ?? 0) + 1);
+        setQueueErrors((current) => ({ ...current, [event.snapshot.botId]: "" }));
         setQueues((current) => ({ ...current, [event.snapshot.botId]: event.snapshot }));
         return;
       case "browser-changed":
@@ -287,6 +337,9 @@ export function App() {
     setActiveBotId((current) =>
       profiles.some((bot) => bot.id === current) ? current : (profiles[0]?.id ?? ""),
     );
+    for (const profile of profiles) {
+      if (profile.projectId && !requestedQueues.has(profile.id)) void refreshQueue(profile.id);
+    }
     if (profiles.length === 0) setAgentPickerOpen(true);
   }
 
@@ -308,6 +361,7 @@ export function App() {
   }
 
   function applyConversationDelta(event: Extract<AgentEvent, { type: "conversation-delta" }>) {
+    if (deletedMessageIds.get(event.botId)?.has(event.messageId)) return;
     if (event.revision <= (conversationRevisions()[event.botId] ?? -1)) return;
     pendingConversationSnapshots.delete(event.botId);
     setConversationRevisions((current) => ({ ...current, [event.botId]: event.revision }));
@@ -338,12 +392,17 @@ export function App() {
   function applyConversation(snapshot: ConversationSnapshot) {
     const botId = snapshot.botId;
     if (snapshot.revision < (conversationRevisions()[botId] ?? -1)) return;
+    if (snapshot.deletedMessageIds)
+      deletedMessageIds.set(botId, new Set(snapshot.deletedMessageIds));
     const initialLoad = conversationLoaded()[botId] !== true;
     setConversationRevisions((current) => ({ ...current, [botId]: snapshot.revision }));
     setLiveMessages((current) => {
       const previous = current[botId] ?? [];
       const previousById = new Map(previous.map((message) => [message.id, message]));
-      const mappedMessages = retainThinkingMessages(previous, toBotMessages(snapshot.messages));
+      const mappedMessages = retainThinkingMessages(
+        previous,
+        toBotMessages(snapshot.messages),
+      ).filter((message) => !deletedMessageIds.get(botId)?.has(message.id));
       const next = mappedMessages.map((mapped) => {
         const existing = previousById.get(mapped.id);
         if (!existing) return createMutable({ ...mapped, animate: !initialLoad });
@@ -443,28 +502,59 @@ export function App() {
     setSettingsRequest({ botId, nonce: Date.now() });
   }
 
+  function forgetBotUi(botId: string) {
+    pendingConversationSnapshots.delete(botId);
+    deletedMessageIds.delete(botId);
+    queueVersions.set(botId, (queueVersions.get(botId) ?? 0) + 1);
+    requestedQueues.delete(botId);
+    const remaining = botList().filter((bot) => bot.id !== botId);
+    setBotList(remaining);
+    setActiveBotId((current) => (current === botId ? (remaining[0]?.id ?? "") : current));
+    setSettingsRequest((current) => (current?.botId === botId ? null : current));
+    setLiveMessages((current) => withoutBot(current, botId));
+    setUiErrors((current) => withoutBot(current, botId));
+    setConversationLoaded((current) => withoutBot(current, botId));
+    setConversationRevisions((current) => withoutBot(current, botId));
+    setActiveTurns((current) => withoutBot(current, botId));
+    setUnreadReplies((current) => withoutBot(current, botId));
+    setRecentReplies((current) => withoutBot(current, botId));
+    setQueues((current) => withoutBot(current, botId));
+    setPendingPrompts((current) => withoutBot(current, botId));
+    const replyTimer = recentReplyTimers.get(botId);
+    if (replyTimer) clearTimeout(replyTimer);
+    recentReplyTimers.delete(botId);
+    if (!botList().length) setAgentPickerOpen(true);
+  }
   async function deleteBot(botId: string) {
     try {
       await window.openbot.agent.deleteBot(botId);
-      const remaining = botList().filter((bot) => bot.id !== botId);
-      setBotList(remaining);
-      setActiveBotId((current) => (current === botId ? (remaining[0]?.id ?? "") : current));
-      setSettingsRequest((current) => (current?.botId === botId ? null : current));
-      setLiveMessages((current) => withoutBot(current, botId));
-      setUiErrors((current) => withoutBot(current, botId));
-      setConversationLoaded((current) => withoutBot(current, botId));
-      setConversationRevisions((current) => withoutBot(current, botId));
-      setActiveTurns((current) => withoutBot(current, botId));
-      setUnreadReplies((current) => withoutBot(current, botId));
-      setRecentReplies((current) => withoutBot(current, botId));
-      setQueues((current) => withoutBot(current, botId));
-      setPendingPrompts((current) => withoutBot(current, botId));
-      const replyTimer = recentReplyTimers.get(botId);
-      if (replyTimer) clearTimeout(replyTimer);
-      recentReplyTimers.delete(botId);
+      forgetBotUi(botId);
     } catch (error) {
       appendUiError(botId, error, "Delete failed");
       throw error;
+    }
+  }
+  async function confirmDeleteTarget() {
+    const target = deleteTarget();
+    if (!target) return;
+    if (target.kind === "project") {
+      const ids = botList()
+        .filter((bot) => bot.projectId === target.id)
+        .map((bot) => bot.id);
+      await window.openbot.agent.deleteProject(target.id);
+      for (const id of ids) forgetBotUi(id);
+      setProjects((items) => items.filter((item) => item.id !== target.id));
+    } else {
+      if (uiErrors()[target.botId]?.some((message) => message.id === target.id))
+        setUiErrors((items) => ({
+          ...items,
+          [target.botId]: items[target.botId].filter((message) => message.id !== target.id),
+        }));
+      else
+        applyConversation(
+          await window.openbot.agent.deleteMessage({ botId: target.botId, messageId: target.id }),
+        );
+      await refreshQueue(target.botId);
     }
   }
 
@@ -509,7 +599,7 @@ export function App() {
     if (!bot || !topic) return false;
     const predefined = ONBOARDING_PROFILES[topic];
     const profile = predefined ?? {
-      role: topic.length <= 60 ? topic : "Custom focus",
+      role: topic.length <= 60 ? topic : t("Custom focus"),
       description: `Primary focus: ${topic.slice(0, 1_900)}.`,
       firstMessage: `My main focus for you is: ${topic}. Treat this as your ongoing specialty.`,
     };
@@ -540,16 +630,16 @@ export function App() {
     }
   }
 
-  function cancelQueuedMessage(deliveryId: string) {
-    const bot = activeBot();
+  function cancelQueuedMessage(deliveryId: string, botId = activeBot()?.id) {
+    const bot = botList().find((item) => item.id === botId);
     if (!bot) return;
     void window.openbot.agent
       .cancelQueuedMessage({ botId: bot.id, deliveryId })
       .catch((error) => appendUiError(bot.id, error, "Cancel failed"));
   }
 
-  function resumeQueue() {
-    const bot = activeBot();
+  function resumeQueue(botId = activeBot()?.id) {
+    const bot = botList().find((item) => item.id === botId);
     if (!bot) return;
     void window.openbot.agent
       .setQueuePaused({ botId: bot.id, paused: false })
@@ -587,6 +677,7 @@ export function App() {
             body,
             time: formatTime(new Date().toISOString()),
             status,
+            completionStatus: "failed",
           },
         ],
       };
@@ -647,7 +738,7 @@ export function App() {
     <Show
       when={setupLoaded() && appInfo() !== null}
       fallback={
-        <div class="initial-setup-screen" role="status" aria-label="Loading Alpha Studio AI" />
+        <div class="initial-setup-screen" role="status" aria-label={t("Loading Alpha Studio AI")} />
       }
     >
       <Show
@@ -667,9 +758,32 @@ export function App() {
           style={`--left-panel-width: ${leftPanelCollapsed() ? 0 : leftPanelWidth()}px`}
         >
           <Show when={!leftPanelCollapsed()}>
+            <MobileAccess />
+            <DemoCaptureBar />
             <Sidebar
               bots={botList()}
               activeBotId={activeBot()?.id ?? ""}
+              projects={projects()}
+              onCreateProject={() => setProjectDialogOpen(true)}
+              onAddProjectAgent={(projectId) => openAgentCreation(projectId)}
+              queues={queues()}
+              queueErrors={queueErrors()}
+              attentionBotIds={Object.entries(pendingPrompts())
+                .filter(([, prompt]) => Boolean(prompt))
+                .map(([id]) => id)}
+              onRefreshQueue={(botId) => void refreshQueue(botId)}
+              onCancelQueuedMessage={(botId, deliveryId) => cancelQueuedMessage(deliveryId, botId)}
+              onResumeQueue={(botId) => resumeQueue(botId)}
+              onDeleteProject={async (projectId) => {
+                const project = projects().find((item) => item.id === projectId);
+                if (project)
+                  setDeleteTarget({
+                    kind: "project",
+                    id: projectId,
+                    name: project.name,
+                    count: botList().filter((bot) => bot.projectId === projectId).length,
+                  });
+              }}
               appInfo={appInfo()}
               agentStatus={agentStatus()}
               accountUsage={accountUsage()}
@@ -681,7 +795,6 @@ export function App() {
               onDeleteBot={deleteBot}
               onRefreshUsage={refreshAccountUsage}
               onUpdateAction={runUpdateAction}
-              onOpenExternal={(destination) => window.openbot.openExternal(destination)}
               onOpenPermissions={() => setPermissionsOpen(true)}
               onCollapse={() => setSidebarCollapsed(true)}
             />
@@ -712,19 +825,36 @@ export function App() {
             leftSidebarCollapsed={leftPanelCollapsed()}
             prompt={activeBot() ? pendingPrompts()[activeBot()?.id ?? ""] : undefined}
             activeTurnId={activeBot() ? activeTurns()[activeBot()?.id ?? ""] : null}
+            recentReply={Boolean(activeBot() && recentReplies()[activeBot()?.id ?? ""])}
             agentPickerOpen={agentPickerOpen()}
             creatingAgent={creatingAgent()}
             settingsRequest={settingsRequest()}
             onboardingRequest={onboardingRequest()}
             onCloseAgentPicker={() => setAgentPickerOpen(false)}
-            onCreateAgent={() => setAgentCreationOpen(true)}
+            onCreateAgent={() => openAgentCreation(activeBot()?.projectId ?? null)}
+            onOpenTeam={() => setAgentPickerOpen(true)}
             onSelectAgent={selectBot}
             onUpdateBot={updateBot}
+            projects={projects()}
             onSendMessage={sendMessage}
             onCompleteOnboarding={completeOnboarding}
             onAnswerPrompt={answerPrompt}
             onCancelQueuedMessage={cancelQueuedMessage}
-            onResumeQueue={resumeQueue}
+            onDeleteMessage={(message) => {
+              const botId = activeBotId();
+              if (botId)
+                setDeleteTarget({
+                  kind: "message",
+                  botId,
+                  id: message.id,
+                  preview: (
+                    message.body ||
+                    message.items?.join("\n") ||
+                    t("Attachments only")
+                  ).slice(0, 240),
+                });
+            }}
+            onResumeQueue={() => resumeQueue()}
             onActivateBrowserTab={activateBrowserTab}
             onCloseBrowserTab={closeBrowserTab}
             onToggleLeftSidebar={() => setSidebarCollapsed(false)}
@@ -734,10 +864,52 @@ export function App() {
           <Show when={agentCreationOpen()}>
             <CreateAgentDialog
               defaultProvider={setupState()?.preferredProvider ?? "codex"}
+              projects={projects()}
+              bots={botList()}
+              defaultProjectId={creationProjectId()}
+              modelOptions={modelOptions()}
               status={agentStatus()}
               busy={creatingAgent()}
               onCreate={createAgent}
               onClose={() => setAgentCreationOpen(false)}
+            />
+          </Show>
+          <Show when={deleteTarget()} keyed>
+            {(target) => (
+              <DeleteConfirmDialog
+                title={
+                  target.kind === "project" ? t("Delete project and team") : t("Delete message")
+                }
+                details={
+                  target.kind === "project"
+                    ? t(
+                        "Delete {name}, its {count} agents and their conversations in this app? Active work will be stopped and queued messages cancelled. Files in the project folder are kept.",
+                        { name: target.name, count: target.count },
+                      )
+                    : t(
+                        "Remove this message from this conversation? Related pending deliveries will be cancelled. Content already sent may remain with the provider.",
+                      )
+                }
+                preview={target.kind === "message" ? target.preview : undefined}
+                confirmLabel={
+                  target.kind === "project" ? t("Delete project and team") : t("Delete message")
+                }
+                onConfirm={confirmDeleteTarget}
+                onClose={() => setDeleteTarget(null)}
+              />
+            )}
+          </Show>
+          <Show when={projectDialogOpen()}>
+            <NewProjectDialog
+              onClose={() => setProjectDialogOpen(false)}
+              onCreated={(project) => {
+                setProjects((current) => [
+                  ...current.filter((item) => item.id !== project.id),
+                  project,
+                ]);
+                setProjectDialogOpen(false);
+                openAgentCreation(project.id);
+              }}
             />
           </Show>
           <Show when={permissionsOpen()}>
@@ -775,8 +947,12 @@ function toBotProfile(stored: BotSummary): BotProfile {
           : accentForBot(stored.id),
     avatarShape: stored.avatarShape ?? "blob",
     avatarColor: stored.avatarColor ?? "orange",
-    time: stored.updatedAt ? formatTime(stored.updatedAt) : "now",
+    time: stored.updatedAt ? formatTime(stored.updatedAt) : t("now"),
     preview: cleanPreview(stored.preview),
+    projectRoots: stored.projectRoots ?? [],
+    coordinatorOnly: stored.coordinatorOnly === true,
+    projectId: stored.projectId ?? null,
+    reportsTo: stored.reportsTo ?? null,
   };
 }
 
@@ -789,6 +965,7 @@ function toBotMessage(message: ConversationMessage): BotMessage {
     body: message.text,
     time: formatTime(message.createdAt),
     streaming: message.status === "streaming",
+    completionStatus: message.status,
     itemType: message.itemType,
     kind: message.exchange ? "exchange" : "text",
     senderBotId: exchangeSenderId,
@@ -799,13 +976,13 @@ function toBotMessage(message: ConversationMessage): BotMessage {
     status: message.exchange
       ? undefined
       : message.delivery?.status === "queued"
-        ? `Queued #${message.delivery.position}`
+        ? t("Queued #{position}", { position: message.delivery.position ?? "" })
         : message.delivery?.status === "cancelled"
-          ? "Cancelled"
+          ? t("Cancelled")
           : message.status === "failed"
-            ? "Failed"
+            ? t("Failed")
             : message.status === "interrupted"
-              ? "Stopped"
+              ? t("Stopped")
               : undefined,
   };
 }
@@ -849,7 +1026,7 @@ function cleanPreview(preview: string): string {
     .replace(/\binbox\s+at\s+zero\b[:,]?\s*/gi, "")
     .replace(/\s{2,}/g, " ")
     .trim();
-  return cleaned || "No messages yet";
+  return !cleaned || cleaned === "No messages yet" ? t("No messages yet") : cleaned;
 }
 
 function botMessagesEqual(left: BotMessage, right: BotMessage): boolean {
@@ -863,6 +1040,7 @@ function botMessagesEqual(left: BotMessage, right: BotMessage): boolean {
     left.streaming === right.streaming &&
     left.itemType === right.itemType &&
     left.status === right.status &&
+    left.completionStatus === right.completionStatus &&
     left.senderBotId === right.senderBotId &&
     left.replyToMessageId === right.replyToMessageId &&
     left.reaction === right.reaction &&

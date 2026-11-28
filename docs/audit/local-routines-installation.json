@@ -1,0 +1,52 @@
+{
+  "executable": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-local-routines-20261127\\AlphaStudioAI.exe",
+  "hashes": [
+    {
+      "file": "AlphaStudioAI.exe",
+      "source": "0C81E66F8474D2BE05724C6FE751F81CD78B4C46B6CF79D53DEAD3D17FE990CA",
+      "installed": "0C81E66F8474D2BE05724C6FE751F81CD78B4C46B6CF79D53DEAD3D17FE990CA"
+    },
+    {
+      "file": "resources\\app.asar",
+      "source": "3B3A681C2D8408621D30C0220E95C5AB1444169194769DCA98E564464F617F93",
+      "installed": "3B3A681C2D8408621D30C0220E95C5AB1444169194769DCA98E564464F617F93"
+    }
+  ],
+  "shortcuts": [
+    {
+      "path": "C:\\Users\\DiogoMoura\\Desktop\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-hiring-notices-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-local-routines-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    },
+    {
+      "path": "C:\\Users\\DiogoMoura\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-hiring-notices-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-local-routines-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    }
+  ],
+  "verified": true,
+  "signed": false,
+  "realAppRestarted": false,
+  "realDataEdited": false,
+  "providerTurns": 0,
+  "affectedTests": 85,
+  "affectedExit": 0,
+  "typesExit": 0,
+  "lintExit": 0,
+  "buildExit": 0,
+  "visualExit": 0,
+  "packageExit": 0,
+  "verifyExit": 0,
+  "fullCheckRerun": false,
+  "agentExecutionExposed": false,
+  "runner": "User-selected Bun",
+  "execution": "User-selected scripts reviewed in native confirmation",
+  "evidence": ".alpha-runtime/local-routines-visual.json",
+  "screenshots": [
+    ".alpha-runtime/local-routines-passed.png",
+    ".alpha-runtime/local-routines-failed.png"
+  ],
+  "diskRetry": "Removed only own intermediate packages and incomplete copy; earlier previews preserved"
+}

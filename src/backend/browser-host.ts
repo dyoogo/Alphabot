@@ -5,6 +5,8 @@ import { basename, extname, join } from "node:path";
 import {
   app,
   type BrowserWindow,
+  type IpcMainEvent,
+  ipcMain,
   type Session,
   session,
   type WebContents,
@@ -18,6 +20,7 @@ import type {
   BrowserTab,
   BrowserVisibilityInput,
 } from "../shared/ipc";
+import type { BrowserDemoRecorder } from "./browser-demo";
 import { persistentBrowserUrl, xLoginUrlForLanding } from "./browser-state";
 import type { DynamicToolCallParams, DynamicToolResult } from "./protocol";
 import { isRecord } from "./protocol";
@@ -79,7 +82,7 @@ export const BROWSER_DYNAMIC_TOOLS = [
   {
     type: "namespace",
     name: OPENBOT_BROWSER_NAMESPACE,
-    description: "Operate OpenBot's private, persistent local browser.",
+    description: "Operate Alpha Studio's private, persistent local browser.",
     tools: [
       functionTool("open", "Open an HTTP(S) URL in a new tab.", {
         type: "object",
@@ -153,6 +156,63 @@ export class BrowserHost {
   #attachedView: WebContentsView | null = null;
   readonly #mountedViews = new Set<WebContentsView>();
   #persistQueue: Promise<void> = Promise.resolve();
+  #demo: BrowserDemoRecorder | null = null;
+  #demoStarting = false;
+  #demoListener: ((event: IpcMainEvent, value: unknown) => void) | null = null;
+
+  setDemoRecorder(recorder: BrowserDemoRecorder) {
+    if (this.#demo) throw Error("Demonstration recorder already configured.");
+    this.#demo = recorder;
+    this.#demoListener = (event, value) => {
+      const current = this.#demo?.current();
+      const tab = current ? this.#tabs.get(current.tabId) : null;
+      if (
+        !tab ||
+        event.sender.id !== tab.view.webContents.id ||
+        event.senderFrame !== event.sender.mainFrame
+      )
+        return;
+      try {
+        this.#demo?.record(tab.id, value);
+        if (this.#demo?.current()?.status === "draft")
+          void this.stopDemonstration(current?.projectId ?? "").catch(() =>
+            console.error("Unable to finalize browser demonstration."),
+          );
+      } catch {
+        /* Untrusted browser event is ignored. */
+      }
+    };
+    ipcMain.on("alpha:demo-event", this.#demoListener);
+  }
+  async startDemonstration(projectId: string, tabId: string) {
+    const tab = this.#requireTab(tabId);
+    if (
+      !this.#demo ||
+      this.#demoStarting ||
+      this.#controlSessions.size ||
+      tab.ownerThreadId ||
+      tab.ownerBotId
+    )
+      throw Error("Use an idle tab opened by you, without an agent controlling the browser.");
+    this.#demoStarting = true;
+    try {
+      await this.#demo.start(projectId, tabId, tab.view.webContents.getURL());
+      tab.view.webContents.send("alpha:demo-state", true);
+      await this.activate(tabId);
+    } finally {
+      this.#demoStarting = false;
+    }
+  }
+  async stopDemonstration(projectId: string) {
+    const current = this.#demo?.current();
+    if (current?.projectId !== projectId || !this.#demo)
+      throw Error("No demonstration for this project.");
+    this.#tabs.get(current.tabId)?.view.webContents.send("alpha:demo-state", false);
+    return this.#demo.stop(projectId);
+  }
+  async stopProjectDemonstration(projectId: string) {
+    if (this.#demo?.current()?.projectId === projectId) await this.stopDemonstration(projectId);
+  }
 
   constructor(window: BrowserWindow, downloadsRoot: string, statePath: string) {
     this.#window = window;
@@ -272,6 +332,8 @@ export class BrowserHost {
   }
 
   async close(tabId: string): Promise<void> {
+    const recording = this.#demo?.current();
+    if (recording?.tabId === tabId) await this.stopDemonstration(recording.projectId);
     const tab = this.#requireTab(tabId);
     this.#unmountView(tab.view);
     this.#tabs.delete(tabId);
@@ -339,6 +401,10 @@ export class BrowserHost {
   }
 
   async handleDynamicTool(params: DynamicToolCallParams): Promise<DynamicToolResult> {
+    if (this.#demoStarting || this.#demo?.current())
+      throw Error(
+        "The user is recording a demonstration. Wait until they stop before controlling the browser.",
+      );
     const args = isRecord(params.arguments) ? params.arguments : {};
     this.#beginControl(params, args);
     try {
@@ -383,6 +449,12 @@ export class BrowserHost {
   }
 
   async destroy(): Promise<void> {
+    const recording = this.#demo?.current();
+    if (recording)
+      await this.stopDemonstration(recording.projectId).catch(() =>
+        console.error("Unable to save demonstration before closing."),
+      );
+    if (this.#demoListener) ipcMain.removeListener("alpha:demo-event", this.#demoListener);
     try {
       await this.#persistState();
     } finally {
@@ -421,6 +493,7 @@ export class BrowserHost {
     const view = new WebContentsView({
       webPreferences: {
         session: this.#session,
+        preload: join(__dirname, "../preload/browser-demo.cjs"),
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -466,7 +539,17 @@ export class BrowserHost {
       void this.#redirectXLandingToLogin(tab);
     });
     contents.on("page-title-updated", changed);
+    contents.on("dom-ready", () =>
+      contents.send("alpha:demo-state", this.#demo?.current()?.tabId === tab.id),
+    );
     contents.on("did-navigate", (_event, url) => {
+      if (this.#demo?.current()?.tabId === tab.id) {
+        try {
+          this.#demo.record(tab.id, { kind: "navigate", url, target: "", label: "Abrir página" });
+        } catch {
+          /* Ignore unsafe navigation metadata. */
+        }
+      }
       if (isPersistableBrowserUrl(url)) tab.requestedUrl = persistentBrowserUrl(url);
       tab.revision += 1;
       changed();

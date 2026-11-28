@@ -1,4 +1,5 @@
 import type { BotAvatarColor, BotAvatarShape } from "../../../shared/ipc";
+import { appearance } from "../appearance";
 import type { BotProfile } from "../data";
 import { AgentMark } from "./AgentMark";
 
@@ -15,7 +16,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
   const color = () => props.color ?? props.bot?.avatarColor ?? "orange";
   return (
     <span
-      class={`bot-avatar bot-avatar-${props.bot?.accent ?? "neutral"} bot-avatar-shape-${shape()} bot-avatar-color-${color()} ${props.class ?? ""}`}
+      class={`bot-avatar bot-avatar-${props.bot?.accent ?? "neutral"} bot-avatar-shape-${shape()} bot-avatar-color-${color()} ${props.class ?? ""} ${appearance().reactions ? "" : "bot-avatar-motion-off"}`}
       style={props.style}
       aria-hidden="true"
     >

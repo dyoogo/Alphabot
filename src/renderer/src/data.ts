@@ -29,6 +29,7 @@ export interface BotMessage {
   itemType?: string;
   kind?: MessageKind;
   status?: string;
+  completionStatus?: "streaming" | "completed" | "failed" | "interrupted";
   senderBotId?: string;
   replyToMessageId?: string | null;
   attachments?: AttachmentSummary[];
@@ -52,6 +53,11 @@ export interface BotProfile {
   avatarColor: BotAvatarColor;
   time: string;
   preview: string;
+  /** Approved project folders this agent may read and change. */
+  projectRoots: string[];
+  coordinatorOnly: boolean;
+  projectId: string | null;
+  reportsTo: string | null;
 }
 
 export function accentForAvatarColor(color: BotAvatarColor): BotAccent {
@@ -67,6 +73,13 @@ export function accentForAvatarColor(color: BotAvatarColor): BotAccent {
     violet: "violet",
     magenta: "purple",
     gray: "neutral",
+    pink: "purple",
+    rose: "coral",
+    lime: "teal",
+    teal: "teal",
+    indigo: "blue",
+    sky: "blue",
+    sand: "orange",
   };
   return accents[color];
 }

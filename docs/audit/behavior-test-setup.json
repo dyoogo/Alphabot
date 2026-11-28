@@ -1,0 +1,39 @@
+{
+  "setup": "behavior-test",
+  "project": "G:\\AlphaStudio\\Alpha-Studio-AI\\.alpha-lab\\behavior-test\\project",
+  "baseCommit": "190ed3f2653dcad76cae5479ca9fed01713bd51e",
+  "agents": [
+    {
+      "key": "coordenador",
+      "id": "bot-81ab16e1-4c47-4d71-b7af-ae11998d0282",
+      "model": "claude-sonnet-5-5",
+      "effort": "low",
+      "worktree": "G:\\AlphaStudio\\Alpha-Studio-AI\\.alpha-lab\\behavior-test\\worktrees\\coordenador"
+    },
+    {
+      "key": "dev",
+      "id": "bot-0a74b965-e8df-4918-aa53-8f9b5b787a49",
+      "model": "gpt-6-luna",
+      "effort": "low",
+      "worktree": "G:\\AlphaStudio\\Alpha-Studio-AI\\.alpha-lab\\behavior-test\\worktrees\\dev"
+    },
+    {
+      "key": "qa",
+      "id": "bot-1c8ba8be-fdab-43f3-897d-f1df9958c6dd",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "worktree": "G:\\AlphaStudio\\Alpha-Studio-AI\\.alpha-lab\\behavior-test\\worktrees\\qa"
+    }
+  ],
+  "agentsBefore": 8,
+  "agentsAfter": 11,
+  "existingAgentsUnchanged": true,
+  "backup": "C:\\Users\\DiogoMoura\\AppData\\Roaming\\Alpha Studio AI\\backups\\bots-before-behavior-test-1795745435162.json",
+  "seededTests": {
+    "pass": 2,
+    "fail": 2,
+    "exitCode": 1
+  },
+  "threadsCreated": 0,
+  "inferenceRequests": 0
+}

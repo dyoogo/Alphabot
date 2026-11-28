@@ -1,5 +1,7 @@
 # Alpha roadmap
 
+**Product objective (2026-11-26):** a professional Alpha Studio platform, trustworthy for any project and client data, with any provider and MCP access. Acceptance criteria and stages are in [docs/PROFESSIONAL_OBJECTIVE.md](docs/PROFESSIONAL_OBJECTIVE.md).
+
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Authorized tag, license, architecture, inventory, original runtime | AUDITED_WITH_FINDINGS |

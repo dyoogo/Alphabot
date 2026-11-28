@@ -13,6 +13,8 @@ import type {
   BrowserTab,
   DraftAttachment,
   MessageReaction,
+  ProjectSummary,
+  QueueDeliveryStatus,
   QueueSnapshot,
   UpdateBotInput,
 } from "../../../shared/ipc";
@@ -22,9 +24,12 @@ import {
   MESSAGE_REACTIONS,
   MORE_MESSAGE_REACTIONS,
 } from "../../../shared/ipc";
+import { appearance, projectAccent } from "../appearance";
 import type { BotMessage, BotProfile } from "../data";
 import { AVATAR_COLORS, AVATAR_SHAPES } from "../data";
+import { t } from "../i18n";
 import { AgentAvatar } from "./AgentAvatar";
+import { AppearanceMenu } from "./AppearanceMenu";
 import { ComposerEditor, expandComposerMentions } from "./ComposerEditor";
 import { ChoiceCard, PromptCard } from "./ConversationPrompts";
 import { PanelResizer, readPanelWidth, savePanelWidth } from "./PanelResizer";
@@ -32,6 +37,7 @@ import { ProviderModelPicker } from "./ProviderModelPicker";
 import { SidebarToggleIcon } from "./Sidebar";
 
 interface ConversationProps {
+  projects?: ProjectSummary[];
   agentStatus: AgentStatus;
   bot: BotProfile | undefined;
   bots: BotProfile[];
@@ -39,6 +45,7 @@ interface ConversationProps {
   messages: BotMessage[];
   loaded: boolean;
   activeTurnId: string | null | undefined;
+  recentReply?: boolean;
   agentPickerOpen: boolean;
   creatingAgent: boolean;
   settingsRequest: { botId: string; nonce: number } | null;
@@ -51,6 +58,7 @@ interface ConversationProps {
   prompt: Extract<AgentEvent, { type: "prompt" }> | undefined;
   onCloseAgentPicker: () => void;
   onCreateAgent: () => void;
+  onOpenTeam: () => void;
   onSelectAgent: (botId: string) => void;
   onUpdateBot: (botId: string, updates: Omit<UpdateBotInput, "botId">) => Promise<void>;
   onSendMessage: (
@@ -65,6 +73,7 @@ interface ConversationProps {
   ) => Promise<boolean>;
   onAnswerPrompt: (answers: Record<string, string[]>) => Promise<boolean>;
   onCancelQueuedMessage: (deliveryId: string) => void;
+  onDeleteMessage: (message: BotMessage) => void;
   onResumeQueue: () => void;
   onActivateBrowserTab: (tabId: string) => void;
   onCloseBrowserTab: (tabId: string) => void;
@@ -93,7 +102,7 @@ const ONBOARDING_CHOICES = [
   "Work & projects",
   "Research & writing",
   "Sales & outreach",
-  "Something else",
+  t("Something else"),
 ];
 const SETTINGS_PANEL_STORAGE_KEY = "openbot:settings-panel-width";
 const SETTINGS_PANEL_DEFAULT = 296;
@@ -107,7 +116,7 @@ const CONVERSATION_PANEL_MIN = 96;
 
 const BROWSER_ACTION_LABELS: Record<BrowserControlAction, string> = {
   open: "Opening a page…",
-  "list-tabs": "Checking tabs…",
+  "list-tabs": t("Checking tabs…"),
   snapshot: "Reading the page…",
   click: "Clicking…",
   type: "Typing…",
@@ -117,7 +126,7 @@ const BROWSER_ACTION_LABELS: Record<BrowserControlAction, string> = {
   forward: "Going forward…",
   reload: "Reloading…",
   screenshot: "Taking a screenshot…",
-  "close-tab": "Closing a tab…",
+  "close-tab": t("Closing a tab…"),
 };
 
 const AVATAR_COLOR_LABELS: Record<BotAvatarColor, string> = {
@@ -132,6 +141,13 @@ const AVATAR_COLOR_LABELS: Record<BotAvatarColor, string> = {
   violet: "Violet",
   magenta: "Magenta",
   gray: "Gray",
+  pink: "Pink",
+  rose: "Rose",
+  lime: "Lime",
+  teal: "Teal",
+  indigo: "Indigo",
+  sky: "Sky",
+  sand: "Sand",
 };
 
 const AVATAR_SHAPE_LABELS: Record<BotAvatarShape, string> = {
@@ -143,6 +159,9 @@ const AVATAR_SHAPE_LABELS: Record<BotAvatarShape, string> = {
   hex: "hex",
   cloud: "cloud",
   teardrop: "teardrop",
+  diamond: "diamond",
+  bean: "bean",
+  shield: "shield",
 };
 
 function CloseIcon() {
@@ -313,7 +332,7 @@ function AttachmentCards(props: {
               type="button"
               class="attachment-preview-button"
               disabled={attachment.previewKind === "none"}
-              aria-label={`Preview ${attachment.name}`}
+              aria-label={t("Preview {name}", { name: attachment.name })}
               onClick={() => props.onPreview(attachment)}
             >
               <Show
@@ -329,10 +348,10 @@ function AttachmentCards(props: {
             </button>
             <div class="attachment-actions">
               <button type="button" onClick={() => props.onAction(attachment, "open")}>
-                Open
+                {t("Open")}
               </button>
               <button type="button" onClick={() => props.onAction(attachment, "reveal")}>
-                Finder
+                {t("Finder")}
               </button>
             </div>
           </div>
@@ -344,6 +363,68 @@ function AttachmentCards(props: {
 
 function ExchangeAgentAvatar(props: { bot: BotProfile | undefined }) {
   return <AgentAvatar bot={props.bot} class="exchange-agent-avatar" />;
+}
+
+function deliveryStatusLabel(status: QueueDeliveryStatus): string {
+  const labels: Record<QueueDeliveryStatus, string> = {
+    queued: "Queued",
+    starting: "Starting",
+    running: "Working",
+    completed: "Completed",
+    failed: "Failed",
+    interrupted: "Interrupted",
+    cancelled: "Cancelled",
+  };
+  return t(labels[status]);
+}
+
+function ExchangeContent(props: { message: BotMessage; bots: BotProfile[] }) {
+  const name = (id: string) => props.bots.find((bot) => bot.id === id)?.name ?? id;
+  return (
+    <>
+      <div class="exchange-summary-status">
+        <For each={props.message.exchange?.deliveries ?? []}>
+          {(delivery) => (
+            <span data-status={delivery.status} title={name(delivery.recipientBotId)}>
+              {deliveryStatusLabel(delivery.status)}
+              {delivery.position != null ? ` #${delivery.position}` : ""}
+            </span>
+          )}
+        </For>
+      </div>
+      <details class="exchange-content">
+        <summary>
+          <span class="exchange-content-label">{t("View message")}</span>
+          <span class="exchange-content-preview">
+            {props.message.body || t("Attachments only")}
+          </span>
+        </summary>
+        <div class="exchange-content-body">
+          <p class="exchange-route">
+            {name(props.message.exchange?.senderBotId ?? "")} →{" "}
+            {props.message.exchange?.recipientBotIds.map(name).join(", ")}
+          </p>
+          <p class="exchange-message-text">{props.message.body || t("Attachments only")}</p>
+          <ul class="exchange-deliveries">
+            <For each={props.message.exchange?.deliveries ?? []}>
+              {(delivery) => (
+                <li data-status={delivery.status}>
+                  <strong>{name(delivery.recipientBotId)}</strong>
+                  <span>
+                    {deliveryStatusLabel(delivery.status)}
+                    {delivery.position != null ? ` #${delivery.position}` : ""}
+                  </span>
+                  <Show when={delivery.error}>
+                    <p>{delivery.error}</p>
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ul>
+        </div>
+      </details>
+    </>
+  );
 }
 
 function ExchangeSystemRow(props: {
@@ -362,7 +443,7 @@ function ExchangeSystemRow(props: {
     const recipientId = recipients()[0];
     return recipientId ? props.bots.find((bot) => bot.id === recipientId) : undefined;
   };
-  const agentCountLabel = () => `${recipients().length} agents`;
+  const agentCountLabel = () => t("{count} agents", { count: recipients().length });
 
   return (
     <div class="exchange-system-row">
@@ -370,23 +451,25 @@ function ExchangeSystemRow(props: {
         when={exchange()?.direction === "outgoing"}
         fallback={
           <>
-            <span class="exchange-system-label">Message from</span>
+            <span class="exchange-system-label">{t("Message from")}</span>
             <button
               type="button"
               class="exchange-agent-trigger exchange-agent-trigger-incoming"
-              aria-label={`Open exchange with ${sender()?.name ?? exchange()?.senderBotId ?? "agent"}`}
+              aria-label={t("Open exchange with {name}", {
+                name: sender()?.name ?? exchange()?.senderBotId ?? t("Agent"),
+              })}
               onClick={() => {
                 const senderId = exchange()?.senderBotId;
                 if (senderId) props.onSelectAgent(senderId);
               }}
             >
               <ExchangeAgentAvatar bot={sender()} />
-              <span>{sender()?.name ?? exchange()?.senderBotId ?? "Agent"}</span>
+              <span>{sender()?.name ?? exchange()?.senderBotId ?? t("Agent")}</span>
             </button>
           </>
         }
       >
-        <span class="exchange-system-label">Messaged</span>
+        <span class="exchange-system-label">{t("Messaged")}</span>
         <Show
           when={recipients().length === 1}
           fallback={
@@ -396,7 +479,7 @@ function ExchangeSystemRow(props: {
                 class="exchange-agent-trigger exchange-agent-trigger-outgoing"
                 aria-haspopup="menu"
                 aria-expanded={agentsOpen()}
-                aria-label={`${agentCountLabel()}, show list`}
+                aria-label={t("{agents}, show list", { agents: agentCountLabel() })}
                 onClick={() => setAgentsOpen((open) => !open)}
               >
                 <span class="exchange-avatar-stack" aria-hidden="true">
@@ -437,15 +520,17 @@ function ExchangeSystemRow(props: {
           <button
             type="button"
             class="exchange-agent-trigger exchange-agent-trigger-single"
-            aria-label={`Open exchange with ${singleRecipient()?.name ?? recipients()[0] ?? "agent"}`}
-            title={singleRecipient()?.name ?? recipients()[0] ?? "Agent"}
+            aria-label={t("Open exchange with {name}", {
+              name: singleRecipient()?.name ?? recipients()[0] ?? t("Agent"),
+            })}
+            title={singleRecipient()?.name ?? recipients()[0] ?? t("Agent")}
             onClick={() => {
               const recipientId = recipients()[0];
               if (recipientId) props.onSelectAgent(recipientId);
             }}
           >
             <ExchangeAgentAvatar bot={singleRecipient()} />
-            <span>{singleRecipient()?.name ?? recipients()[0] ?? "Agent"}</span>
+            <span>{singleRecipient()?.name ?? recipients()[0] ?? t("Agent")}</span>
           </button>
         </Show>
       </Show>
@@ -454,9 +539,57 @@ function ExchangeSystemRow(props: {
   );
 }
 
+function RequestLink(props: { message: BotMessage | undefined; onJump: (id: string) => void }) {
+  return (
+    <Show when={props.message}>
+      {(message) => (
+        <button
+          type="button"
+          class="message-reply-context"
+          aria-label={t("Go to original request")}
+          title={t("Go to original request")}
+          onClick={() => props.onJump(message().id)}
+        >
+          <span>{t("Original request")} ↗</span>
+          <p>{message().body || t("Attachments only")}</p>
+        </button>
+      )}
+    </Show>
+  );
+}
+
+function RelatedReplies(props: { messages: BotMessage[]; onJump: (id: string) => void }) {
+  return (
+    <Show when={props.messages.length}>
+      <details class="message-related-replies">
+        <summary>
+          {props.messages.length === 1
+            ? t("1 reply here")
+            : t("{count} replies here", { count: props.messages.length })}
+        </summary>
+        <For each={props.messages}>
+          {(message) => (
+            <button type="button" onClick={() => props.onJump(message.id)}>
+              {t("View reply")} · {message.time}
+              <span>
+                {message.exchange
+                  ? t("Team message")
+                  : message.author === "you"
+                    ? t("Your reply")
+                    : t("Agent reply")}
+              </span>
+            </button>
+          )}
+        </For>
+      </details>
+    </Show>
+  );
+}
+
 function MessageBody(props: {
   message: BotMessage;
   referencedMessage?: BotMessage;
+  onNavigateMessage: (id: string) => void;
   bots: BotProfile[];
   onSelectAgent: (botId: string) => void;
   onOpenLink: (url: string) => void;
@@ -465,14 +598,7 @@ function MessageBody(props: {
 }) {
   return (
     <>
-      <Show when={props.referencedMessage}>
-        {(referenced) => (
-          <div class="message-reply-context">
-            <span>{referenced().author === "you" ? "You" : "Agent"}</span>
-            <p>{referenced().body || "Attachment"}</p>
-          </div>
-        )}
-      </Show>
+      <RequestLink message={props.referencedMessage} onJump={props.onNavigateMessage} />
       <Show when={props.message.body}>
         <p class="message-copy">
           <RichMessageText
@@ -486,7 +612,7 @@ function MessageBody(props: {
       <Show when={props.message.status}>
         <div class="message-status">
           <span />
-          {props.message.status}
+          {t(props.message.status ?? "")}
         </div>
       </Show>
       <Show when={props.message.attachments?.length}>
@@ -512,6 +638,8 @@ function MessageActions(props: {
   onReact: (emoji: MessageReaction | null) => void;
   onReply: () => void;
   onCopy: () => void;
+  onDelete: () => void;
+  deleteDisabled: boolean;
 }) {
   return (
     <div
@@ -524,14 +652,14 @@ function MessageActions(props: {
         <button
           type="button"
           class="message-action-button"
-          aria-label="Add reaction"
+          aria-label={t("Add reaction")}
           aria-expanded={props.pickerOpen}
           onClick={props.onTogglePicker}
         >
           <ReactionIcon />
         </button>
         <Show when={props.pickerOpen}>
-          <div class="reaction-picker" role="menu" aria-label="Choose a reaction">
+          <div class="reaction-picker" role="menu" aria-label={t("Choose a reaction")}>
             <div class="reaction-picker-row">
               <For each={MESSAGE_REACTIONS}>
                 {(emoji) => (
@@ -539,7 +667,7 @@ function MessageActions(props: {
                     type="button"
                     role="menuitemradio"
                     aria-checked={props.message.reaction === emoji}
-                    aria-label={`React with ${emoji}`}
+                    aria-label={t("React with {emoji}", { emoji })}
                     onClick={() => props.onReact(props.message.reaction === emoji ? null : emoji)}
                   >
                     {emoji}
@@ -549,7 +677,7 @@ function MessageActions(props: {
               <button
                 type="button"
                 class="reaction-more-button"
-                aria-label="More emoji"
+                aria-label={t("More emoji")}
                 aria-expanded={props.expandedEmoji}
                 onClick={props.onExpandEmoji}
               >
@@ -564,7 +692,7 @@ function MessageActions(props: {
                       type="button"
                       role="menuitemradio"
                       aria-checked={props.message.reaction === emoji}
-                      aria-label={`React with ${emoji}`}
+                      aria-label={t("React with {emoji}", { emoji })}
                       onClick={() => props.onReact(props.message.reaction === emoji ? null : emoji)}
                     >
                       {emoji}
@@ -588,7 +716,7 @@ function MessageActions(props: {
         <button
           type="button"
           class="message-action-button"
-          aria-label="More message actions"
+          aria-label={t("More message actions")}
           aria-expanded={props.moreOpen}
           onClick={props.onToggleMore}
         >
@@ -598,7 +726,21 @@ function MessageActions(props: {
           <div class="message-more-menu" role="menu">
             <button type="button" role="menuitem" onClick={props.onCopy}>
               {props.copied ? <CheckIcon /> : <CopyIcon />}
-              <span>{props.copied ? "Copied" : "Copy"}</span>
+              <span>{props.copied ? t("Copied") : t("Copy")}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="message-delete-action"
+              disabled={props.deleteDisabled}
+              title={
+                props.deleteDisabled
+                  ? t("Stop the active task before deleting this message.")
+                  : undefined
+              }
+              onClick={props.onDelete}
+            >
+              {t("Delete message")}
             </button>
           </div>
         </Show>
@@ -752,12 +894,17 @@ function AgentActivityIndicator(props: {
       role="status"
       aria-hidden={props.state === null}
       aria-label={
-        props.state ? `${props.bot?.name ?? "Agent"} is ${props.state.toLowerCase()}` : undefined
+        props.state
+          ? t("{name} is {state}", {
+              name: props.bot?.name ?? t("Agent"),
+              state: t(props.state).toLowerCase(),
+            })
+          : undefined
       }
     >
       <AgentAvatar bot={props.bot} class="agent-activity-avatar" />
       <div class="agent-activity-bubble" aria-hidden="true">
-        <span>{props.state ?? "Working"}</span>
+        <span>{t(props.state ?? "Working")}</span>
         <span class="agent-activity-dots">
           <i />
           <i />
@@ -773,11 +920,11 @@ function ThinkingDisclosure(props: { message: BotMessage }) {
   return (
     <article class="thinking-entry">
       <details class="thinking-disclosure">
-        <summary aria-label="Show thinking details">
+        <summary aria-label={t("Show thinking details")}>
           <span class="thinking-mark" aria-hidden="true">
             <ThinkingIcon />
           </span>
-          <span>Thinking</span>
+          <span>{t("Thinking")}</span>
           <Show when={props.message.streaming}>
             <span class="thinking-live-dots" aria-hidden="true">
               <i />
@@ -813,6 +960,51 @@ export function Conversation(props: ConversationProps) {
   const [attachmentBusy, setAttachmentBusy] = createSignal(false);
   const [composerError, setComposerError] = createSignal<string | null>(null);
   const [settingsSaveError, setSettingsSaveError] = createSignal<string | null>(null);
+
+  const [projectBusy, setProjectBusy] = createSignal(false);
+  const [projectError, setProjectError] = createSignal<string | null>(null);
+
+  async function chooseProjectFolder() {
+    const bot = props.bot;
+    if (!bot) return;
+    setProjectBusy(true);
+    setProjectError(null);
+    try {
+      await window.openbot.agent.chooseProjectFolder(bot.id);
+    } catch (error) {
+      setProjectError(ipcErrorMessage(error));
+    } finally {
+      setProjectBusy(false);
+    }
+  }
+
+  async function placeBot(projectId: string | null, reportsTo: string | null) {
+    const bot = props.bot;
+    if (!bot) return;
+    setProjectBusy(true);
+    setProjectError(null);
+    try {
+      await window.openbot.agent.placeBot({ botId: bot.id, projectId, reportsTo });
+    } catch (error) {
+      setProjectError(ipcErrorMessage(error));
+    } finally {
+      setProjectBusy(false);
+    }
+  }
+
+  async function removeProjectFolder(folder: string) {
+    const bot = props.bot;
+    if (!bot) return;
+    setProjectBusy(true);
+    setProjectError(null);
+    try {
+      await window.openbot.agent.removeProjectFolder({ botId: bot.id, path: folder });
+    } catch (error) {
+      setProjectError(ipcErrorMessage(error));
+    } finally {
+      setProjectBusy(false);
+    }
+  }
   const [submitting, setSubmitting] = createSignal(false);
   const [dropActive, setDropActive] = createSignal(false);
   const [rightPanels, setRightPanels] = createSignal<Record<string, RightPanelMode>>({});
@@ -879,12 +1071,144 @@ export function Conversation(props: ConversationProps) {
     const id = currentDraft().replyToMessageId;
     return id ? props.messages.find((message) => message.id === id) : undefined;
   });
+  const [searchQuery, setSearchQuery] = createSignal("");
+  const [messageFilter, setMessageFilter] = createSignal("all");
+  const [highlightId, setHighlightId] = createSignal<string | null>(null);
+  let searchInput: HTMLInputElement | undefined;
+  let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+  const relations = createMemo(() => {
+    const byId = new Map<string, BotMessage>();
+    const inputByTurn = new Map<string, BotMessage>();
+    for (const message of props.messages) {
+      byId.set(message.id, message);
+      if (message.exchange) byId.set(message.exchange.messageId, message);
+      if (message.author === "you" && message.turnId) inputByTurn.set(message.turnId, message);
+    }
+    const parents = new Map<string, BotMessage>();
+    const replies = new Map<string, BotMessage[]>();
+    for (const message of props.messages) {
+      const reference = message.replyToMessageId ?? message.exchange?.replyToMessageId;
+      const parent = reference
+        ? byId.get(reference)
+        : message.author === "bot" && message.kind !== "thinking" && message.turnId
+          ? inputByTurn.get(message.turnId)
+          : undefined;
+      if (parent && parent.id !== message.id) {
+        parents.set(message.id, parent);
+        const group = replies.get(parent.id);
+        if (group) group.push(message);
+        else replies.set(parent.id, [message]);
+      }
+    }
+    return { parents, replies };
+  });
+  const filteredMessages = createMemo(() => {
+    const query = searchQuery().trim().toLocaleLowerCase();
+    const filter = messageFilter();
+    if (!query && filter === "all") return props.messages;
+    return props.messages.filter((message) => {
+      const category =
+        filter === "all" ||
+        (filter === "team" && Boolean(message.exchange)) ||
+        (filter === "files" && Boolean(message.attachments?.length)) ||
+        (filter === "results" &&
+          message.author === "bot" &&
+          !message.exchange &&
+          message.kind !== "thinking" &&
+          !message.streaming &&
+          message.completionStatus === "completed") ||
+        (filter === "errors" &&
+          (message.completionStatus === "failed" ||
+            message.completionStatus === "interrupted" ||
+            message.exchange?.deliveries.some(
+              (delivery) => delivery.status === "failed" || delivery.status === "interrupted",
+            )));
+      if (!category) return false;
+      if (!query) return true;
+      const participants = message.exchange
+        ? [message.exchange.senderBotId, ...message.exchange.recipientBotIds]
+            .map((id) => props.bots.find((bot) => bot.id === id)?.name ?? id)
+            .join(" ")
+        : "";
+      return [message.body, participants, ...(message.attachments?.map((file) => file.name) ?? [])]
+        .join(" ")
+        .toLocaleLowerCase()
+        .includes(query);
+    });
+  });
+  createEffect(() => {
+    props.bot?.id;
+    setSearchQuery("");
+    setMessageFilter("all");
+    setHighlightId(null);
+  });
+  function jumpToMessage(id: string) {
+    setSearchQuery("");
+    setMessageFilter("all");
+    setHighlightId(id);
+    stickToLatest = false;
+    if (highlightTimer) clearTimeout(highlightTimer);
+    requestAnimationFrame(() => {
+      const target = [
+        ...(scrollElement?.querySelectorAll<HTMLElement>("[data-message-id]") ?? []),
+      ].find((element) => element.dataset.messageId === id);
+      target?.scrollIntoView?.({
+        block: "center",
+        behavior:
+          appearance().textMotion &&
+          !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+            ? "smooth"
+            : "auto",
+      });
+      target?.focus({ preventScroll: true });
+    });
+    highlightTimer = setTimeout(() => setHighlightId(null), 1600);
+  }
+  onMount(() => {
+    const find = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "f" &&
+        !props.agentPickerOpen &&
+        !document.querySelector('[aria-modal="true"]')
+      ) {
+        event.preventDefault();
+        searchInput?.focus();
+        searchInput?.select();
+      }
+    };
+    window.addEventListener("keydown", find);
+    onCleanup(() => window.removeEventListener("keydown", find));
+  });
+  onCleanup(() => {
+    if (highlightTimer) clearTimeout(highlightTimer);
+  });
+  const activeProject = createMemo(() =>
+    (props.projects ?? []).find((project) => project.id === props.bot?.projectId),
+  );
+  const teamBots = createMemo(() =>
+    props.bots.filter((bot) => (bot.projectId ?? null) === (props.bot?.projectId ?? null)),
+  );
   const filteredPickerBots = createMemo(() => {
     const query = pickerQuery().trim().toLowerCase();
     return query
-      ? props.bots.filter((bot) => `${bot.name} ${bot.role}`.toLowerCase().includes(query))
-      : props.bots;
+      ? teamBots().filter((bot) => `${bot.name} ${bot.role}`.toLowerCase().includes(query))
+      : teamBots();
   });
+  const cannotDeleteMessage = (message: BotMessage) =>
+    Boolean(
+      message.streaming ||
+        message.exchange?.deliveries.some(
+          (item) => item.status === "starting" || item.status === "running",
+        ) ||
+        (message.turnId && message.turnId === props.activeTurnId) ||
+        props.queue?.deliveries.some(
+          (item) =>
+            (item.status === "starting" || item.status === "running") &&
+            (item.id === message.id || item.messageId === message.exchange?.messageId),
+        ),
+    );
   const activeRightPanel = createMemo<RightPanelMode>(() => {
     if (props.agentPickerOpen) return "none";
     const botId = props.bot?.id;
@@ -957,6 +1281,19 @@ export function Conversation(props: ConversationProps) {
     }
     return null;
   });
+  const headerState = createMemo(() => {
+    if (!agentReady()) return { label: "Connection required", kind: "offline" };
+    if (props.prompt) return { label: "Needs your input", kind: "attention" };
+    if (agentActivity() === "Working") return { label: "Working", kind: "working" };
+    if (props.queue?.paused) return { label: "Queue paused", kind: "paused" };
+    if (agentActivity() === "Queued") return { label: "Queued", kind: "queued" };
+    if (props.messages.at(-1)?.completionStatus === "failed")
+      return { label: "Check latest result", kind: "error" };
+    if (props.messages.at(-1)?.completionStatus === "interrupted")
+      return { label: "Interrupted", kind: "paused" };
+    if (props.recentReply) return { label: "Completed", kind: "done" };
+    return { label: "Ready", kind: "ready" };
+  });
   const queueBarVisible = createMemo(
     () =>
       Boolean(props.queue?.paused) ||
@@ -991,7 +1328,7 @@ export function Conversation(props: ConversationProps) {
       return true;
     } catch (error) {
       setSettingsSaveError(
-        error instanceof Error ? error.message : "Could not save agent settings.",
+        error instanceof Error ? error.message : t("Could not save agent settings."),
       );
       return false;
     }
@@ -1418,7 +1755,7 @@ export function Conversation(props: ConversationProps) {
         if (copiedMessageId() === message.id) setCopiedMessageId(null);
       }, 1_400);
     } catch (error) {
-      setComposerError(error instanceof Error ? error.message : "Could not copy the message.");
+      setComposerError(error instanceof Error ? error.message : t("Could not copy the message."));
     }
   }
 
@@ -1528,13 +1865,15 @@ export function Conversation(props: ConversationProps) {
   return (
     <main
       ref={(element) => (conversationPanel = element)}
-      aria-label="Conversation"
+      aria-label={t("Conversation")}
       class="conversation-panel"
+      data-wallpaper={appearance().background}
+      data-text-motion={appearance().textMotion}
       classList={{
         "conversation-drop-active": dropActive(),
         "browser-panel-active": screenOpen(),
       }}
-      style={`--settings-panel-width: ${settingsPanelWidth()}px; --browser-panel-width: ${browserPanelWidth()}px`}
+      style={`--settings-panel-width: ${settingsPanelWidth()}px; --browser-panel-width: ${browserPanelWidth()}px; --project-accent: ${projectAccent(props.bot?.projectId ?? props.bot?.id ?? "alpha")}; --reading-size: ${appearance().fontSize}px; --wallpaper-intensity: ${appearance().wallpaperIntensity}`}
       onDragEnter={(event) => {
         if (event.dataTransfer?.types.includes("Files")) setDropActive(true);
       }}
@@ -1550,17 +1889,17 @@ export function Conversation(props: ConversationProps) {
       }}
     >
       <Show when={dropActive()}>
-        <div class="attachment-drop-overlay">Drop files to attach</div>
+        <div class="attachment-drop-overlay">{t("Drop files to attach")}</div>
       </Show>
       <header class="window-drag conversation-header">
         <Show when={props.leftSidebarCollapsed}>
           <button
             type="button"
             class="sidebar-icon-button sidebar-restore-button no-drag"
-            aria-label="Show sidebar"
+            aria-label={t("Show sidebar")}
             aria-controls="bot-sidebar"
             aria-expanded="false"
-            title="Show sidebar"
+            title={t("Show sidebar")}
             onClick={props.onToggleLeftSidebar}
           >
             <SidebarToggleIcon />
@@ -1575,13 +1914,45 @@ export function Conversation(props: ConversationProps) {
                   <button
                     type="button"
                     class="conversation-title no-drag"
-                    aria-label="View agent settings"
+                    aria-label={t("View agent settings")}
                     onClick={() => {
                       setActiveRightPanel("settings");
                     }}
                   >
-                    <AgentAvatar bot={bot()} />
-                    <h1>{bot().name}</h1>
+                    <For each={[bot().id]}>
+                      {() => (
+                        <AgentAvatar
+                          bot={bot()}
+                          class={`bot-avatar-greeting bot-avatar-animated ${agentActivity() === "Working" ? "bot-avatar-working" : props.recentReply ? "bot-avatar-responded" : ""}`}
+                        />
+                      )}
+                    </For>
+                    <span class="conversation-title-copy">
+                      <h1>{bot().name}</h1>
+                      <span
+                        class="conversation-state"
+                        data-state={headerState().kind}
+                        aria-live="polite"
+                      >
+                        <i aria-hidden="true" />
+                        {t(headerState().label)}
+                      </span>
+                    </span>
+                  </button>
+                )}
+              </Show>
+              <Show when={activeProject()}>
+                {(project) => (
+                  <button
+                    type="button"
+                    class="conversation-team no-drag"
+                    aria-label={t("Team of {name}", { name: project().name })}
+                    onClick={props.onOpenTeam}
+                  >
+                    <span>{project().name}</span>
+                    <small>
+                      {t("Team")} · {teamBots().length}
+                    </small>
                   </button>
                 )}
               </Show>
@@ -1594,22 +1965,25 @@ export function Conversation(props: ConversationProps) {
                     disabled={!anyProviderReady() || agentActivity() === "Working"}
                     disabledReason={
                       agentActivity() === "Working"
-                        ? "Wait for the current work to finish before changing models."
-                        : "Models are available after an agent CLI connects."
+                        ? t("Wait for the current work to finish before changing models.")
+                        : t("Models are available after an agent CLI connects.")
                     }
                     onChange={(model) => void selectAndConfirmModel(model)}
                   />
                 </Show>
+                <AppearanceMenu />
                 <button
                   type="button"
                   class="header-panel-toggle computer-button"
                   classList={{ "computer-button-agent-active": Boolean(activeBrowserControl()) }}
                   aria-label={
                     activeBrowserControl()
-                      ? `${browserControlBot()?.name ?? "Agent"} is controlling the browser`
+                      ? t("{name} is controlling the browser", {
+                          name: browserControlBot()?.name ?? t("Agent"),
+                        })
                       : screenOpen()
-                        ? "Hide computer"
-                        : "Open computer"
+                        ? t("Hide computer")
+                        : t("Open computer")
                   }
                   aria-expanded={screenOpen()}
                   onClick={() => {
@@ -1627,14 +2001,21 @@ export function Conversation(props: ConversationProps) {
           }
         >
           <div class="agent-picker-root no-drag">
+            <Show when={activeProject()}>
+              {(project) => (
+                <p class="agent-picker-team-label">
+                  {t("Team of {name}", { name: project().name })}
+                </p>
+              )}
+            </Show>
             <label class="agent-recipient-field">
-              <span>To:</span>
+              <span>{t("To:")}</span>
               <input
                 ref={(element) => (pickerInput = element)}
                 role="combobox"
-                aria-label="To:"
+                aria-label={t("To:")}
                 aria-expanded="true"
-                placeholder="Search or create agents"
+                placeholder={t("Search or create agents")}
                 value={pickerQuery()}
                 onInput={(event) => {
                   setPickerQuery(event.currentTarget.value);
@@ -1655,7 +2036,7 @@ export function Conversation(props: ConversationProps) {
                 <span class="agent-picker-plus">
                   <PlusIcon />
                 </span>
-                <span>{props.creatingAgent ? "Creating agent…" : "Create new agent"}</span>
+                <span>{props.creatingAgent ? t("Creating agent…") : t("Create new agent")}</span>
               </button>
               <For each={filteredPickerBots()}>
                 {(bot, index) => (
@@ -1675,7 +2056,48 @@ export function Conversation(props: ConversationProps) {
           </div>
         </Show>
       </header>
-
+      <Show when={props.bot && !props.agentPickerOpen}>
+        <search class="conversation-tools" aria-label={t("Search this conversation")}>
+          <label class="conversation-search">
+            <span aria-hidden="true">⌕</span>
+            <input
+              ref={searchInput}
+              type="search"
+              aria-label={t("Search messages and files")}
+              placeholder={t("Search messages and files")}
+              value={searchQuery()}
+              onInput={(event) => setSearchQuery(event.currentTarget.value)}
+            />
+            <kbd>Ctrl F</kbd>
+          </label>
+          <select
+            aria-label={t("Filter messages")}
+            value={messageFilter()}
+            onChange={(event) => setMessageFilter(event.currentTarget.value)}
+          >
+            <option value="all">{t("All messages")}</option>
+            <option value="team">{t("Team messages")}</option>
+            <option value="results">{t("Results")}</option>
+            <option value="files">{t("Files")}</option>
+            <option value="errors">{t("Errors")}</option>
+          </select>
+          <Show when={searchQuery() || messageFilter() !== "all"}>
+            <span class="conversation-result-count" aria-live="polite">
+              {t("{count} results", { count: filteredMessages().length })}
+            </span>
+            <button
+              type="button"
+              aria-label={t("Clear search and filters")}
+              onClick={() => {
+                setSearchQuery("");
+                setMessageFilter("all");
+              }}
+            >
+              ×
+            </button>
+          </Show>
+        </search>
+      </Show>
       <div
         class="conversation-scroll"
         classList={{
@@ -1696,13 +2118,15 @@ export function Conversation(props: ConversationProps) {
                 <strong>
                   {props.agentStatus.phase === "starting" ||
                   props.agentStatus.phase === "restarting"
-                    ? "Connecting to agent CLIs…"
-                    : "Agent CLI setup required"}
+                    ? t("Connecting to agent CLIs…")
+                    : t("Agent CLI setup required")}
                 </strong>
                 <p>
                   {selectedProviderStatus()?.message ??
                     props.agentStatus.message ??
-                    "Install and sign in to Codex CLI or Claude CLI, then restart Alpha Studio AI."}
+                    t(
+                      "Install and sign in to Codex CLI or Claude CLI, then restart Alpha Studio AI.",
+                    )}
                 </p>
               </div>
               <Show
@@ -1720,7 +2144,7 @@ export function Conversation(props: ConversationProps) {
                       )
                   }
                 >
-                  Setup guide
+                  {t("Setup guide")}
                 </button>
               </Show>
             </section>
@@ -1733,7 +2157,7 @@ export function Conversation(props: ConversationProps) {
           <Show when={agentReady() && onboardingActive() && !props.activeTurnId}>
             <article class="message-entry message-entry-animated message-entry-bot onboarding-message">
               <div class="bot-bubble">
-                <p class="message-copy">Choose a model to get started.</p>
+                <p class="message-copy">{t("Choose a model to get started.")}</p>
               </div>
               <div class="onboarding-model-picker">
                 <ProviderModelPicker
@@ -1747,10 +2171,10 @@ export function Conversation(props: ConversationProps) {
               <Show when={onboardingModelConfirmed()}>
                 <div class="onboarding-specialty-step message-entry-animated">
                   <ChoiceCard
-                    title="What do you want me helping with most?"
+                    title={t("What do you want me helping with most?")}
                     hint="This becomes my ongoing specialty. You can change it later in Settings."
                     choices={ONBOARDING_CHOICES}
-                    customChoice="Something else"
+                    customChoice={t("Something else")}
                     pending={submitting()}
                     onSubmit={async (answer) => {
                       if (submitting()) return false;
@@ -1773,7 +2197,24 @@ export function Conversation(props: ConversationProps) {
               </Show>
             </article>
           </Show>
-          <For each={props.messages}>
+          <Show
+            when={filteredMessages().length === 0 && (searchQuery() || messageFilter() !== "all")}
+          >
+            <div class="conversation-no-results">
+              <strong>{t("No matching messages")}</strong>
+              <p>{t("Try another word or show all messages.")}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setMessageFilter("all");
+                }}
+              >
+                {t("Show all messages")}
+              </button>
+            </div>
+          </Show>
+          <For each={filteredMessages()}>
             {(message) => {
               const animateEntrance = message.animate === true && markMessageSeen(message.id);
               return (
@@ -1785,6 +2226,9 @@ export function Conversation(props: ConversationProps) {
                       fallback={
                         <article
                           class="message-entry"
+                          data-message-id={message.id}
+                          data-highlighted={highlightId() === message.id}
+                          tabIndex={-1}
                           classList={{
                             "message-entry-animated": animateEntrance,
                             "message-entry-user": message.author === "you",
@@ -1798,14 +2242,17 @@ export function Conversation(props: ConversationProps) {
                             >
                               <MessageBody
                                 message={message}
-                                referencedMessage={props.messages.find(
-                                  (candidate) => candidate.id === message.replyToMessageId,
-                                )}
+                                referencedMessage={relations().parents.get(message.id)}
+                                onNavigateMessage={jumpToMessage}
                                 bots={props.bots}
                                 onSelectAgent={props.onSelectAgent}
                                 onOpenLink={(url) => void openMessageLink(url)}
                                 onPreview={(attachment) => void previewAttachment(attachment)}
                                 onAttachmentAction={attachmentAction}
+                              />
+                              <RelatedReplies
+                                messages={relations().replies.get(message.id) ?? []}
+                                onJump={jumpToMessage}
                               />
                             </div>
                             <MessageActions
@@ -1836,6 +2283,11 @@ export function Conversation(props: ConversationProps) {
                               onReact={(emoji) => void reactToMessage(message, emoji)}
                               onReply={() => replyToMessage(message)}
                               onCopy={() => void copyMessage(message)}
+                              deleteDisabled={cannotDeleteMessage(message)}
+                              onDelete={() => {
+                                setOpenMoreMessageId(null);
+                                props.onDeleteMessage(message);
+                              }}
                             />
                           </div>
                           <Show when={message.reaction}>
@@ -1843,7 +2295,9 @@ export function Conversation(props: ConversationProps) {
                               <button
                                 type="button"
                                 class="message-reaction-pill"
-                                aria-label={`Remove reaction ${reaction()}`}
+                                aria-label={t("Remove reaction {emoji}", {
+                                  emoji: reaction() ?? "",
+                                })}
                                 onClick={() => void reactToMessage(message, null)}
                               >
                                 {reaction()}
@@ -1855,6 +2309,19 @@ export function Conversation(props: ConversationProps) {
                     >
                       <div classList={{ "thinking-entry-animated": animateEntrance }}>
                         <ThinkingDisclosure message={message} />
+                        <button
+                          type="button"
+                          class="message-delete-inline"
+                          disabled={cannotDeleteMessage(message)}
+                          title={
+                            cannotDeleteMessage(message)
+                              ? t("Stop the active task before deleting this message.")
+                              : undefined
+                          }
+                          onClick={() => props.onDeleteMessage(message)}
+                        >
+                          {t("Delete message")}
+                        </button>
                       </div>
                     </Show>
                   }
@@ -1862,12 +2329,37 @@ export function Conversation(props: ConversationProps) {
                   {(exchange) => (
                     <article
                       class="exchange-message-entry"
+                      data-message-id={message.id}
+                      data-highlighted={highlightId() === message.id}
+                      tabIndex={-1}
                       classList={{ "exchange-message-entry-animated": animateEntrance }}
                     >
+                      <RequestLink
+                        message={relations().parents.get(message.id)}
+                        onJump={jumpToMessage}
+                      />
                       <ExchangeSystemRow
                         message={message}
                         bots={props.bots}
                         onSelectAgent={props.onSelectAgent}
+                      />
+                      <ExchangeContent message={message} bots={props.bots} />
+                      <button
+                        type="button"
+                        class="message-delete-inline"
+                        disabled={cannotDeleteMessage(message)}
+                        title={
+                          cannotDeleteMessage(message)
+                            ? t("Stop the active task before deleting this message.")
+                            : undefined
+                        }
+                        onClick={() => props.onDeleteMessage(message)}
+                      >
+                        {t("Delete message")}
+                      </button>
+                      <RelatedReplies
+                        messages={relations().replies.get(message.id) ?? []}
+                        onJump={jumpToMessage}
                       />
                       <Show
                         when={
@@ -1907,9 +2399,11 @@ export function Conversation(props: ConversationProps) {
               onClick={() => void chooseAttachments()}
             >
               <FileIcon />
-              {attachmentBusy() ? "Importing…" : "Attach files"}
+              {attachmentBusy() ? t("Importing…") : t("Attach files")}
             </button>
-            <span class="attachment-menu-hint">You can also drop files or paste an image</span>
+            <span class="attachment-menu-hint">
+              {t("You can also drop files or paste an image")}
+            </span>
           </div>
         </Show>
         <For each={currentDraft().attachments}>
@@ -1926,7 +2420,7 @@ export function Conversation(props: ConversationProps) {
               </span>
               <button
                 type="button"
-                aria-label={`Remove ${attachment.name}`}
+                aria-label={t("Remove {name}", { name: attachment.name })}
                 onClick={() => removeAttachment(attachment.id)}
               >
                 <CloseIcon />
@@ -1938,12 +2432,14 @@ export function Conversation(props: ConversationProps) {
           {(message) => (
             <div class="composer-reply-preview">
               <div>
-                <span>Replying to {message().author === "you" ? "your message" : "Agent"}</span>
+                <span>
+                  {t("Replying to")} {message().author === "you" ? t("your message") : t("Agent")}
+                </span>
                 <p>{message().body || "Attachment"}</p>
               </div>
               <button
                 type="button"
-                aria-label="Cancel reply"
+                aria-label={t("Cancel reply")}
                 onClick={() => updateCurrentDraft({ replyToMessageId: null })}
               >
                 <CloseIcon />
@@ -1953,39 +2449,80 @@ export function Conversation(props: ConversationProps) {
         </Show>
         <Show when={composerError()}>
           <div class="composer-error" role="alert">
-            {composerError()}
+            <strong>{composerError()}</strong>
+            <p>{t("Your draft is kept. Check the connection or permissions and try again.")}</p>
           </div>
         </Show>
-        <div
-          class="agent-queue-bar"
-          classList={{ "agent-queue-bar-visible": queueBarVisible() }}
-          aria-hidden={!queueBarVisible()}
-        >
-          <Show when={props.queue?.paused}>
-            <button type="button" onClick={props.onResumeQueue}>
-              Resume queue
-            </button>
-          </Show>
-          <For each={props.queue?.deliveries.filter((item) => item.status === "queued") ?? []}>
-            {(delivery) => (
-              <span>
-                Queued #{delivery.position}
-                <button
-                  type="button"
-                  aria-label={`Cancel queued message ${delivery.position}`}
-                  onClick={() => props.onCancelQueuedMessage(delivery.id)}
-                >
-                  <CloseIcon />
+        <Show when={queueBarVisible() && !props.bot?.projectId}>
+          <section class="agent-queue-bar" aria-label={t("Message queue")}>
+            <div class="agent-queue-heading">
+              <strong>
+                {t("Message queue")}{" "}
+                <span>
+                  {props.queue?.deliveries.filter((item) => item.status === "queued").length ?? 0}
+                </span>
+              </strong>
+              <Show
+                when={props.queue?.paused}
+                fallback={<span>{t("Processed in order after the current work")}</span>}
+              >
+                <span>{t("Queue paused")}</span>
+                <button type="button" onClick={props.onResumeQueue}>
+                  {t("Resume queue")}
                 </button>
-              </span>
-            )}
-          </For>
-        </div>
+              </Show>
+            </div>
+            <div class="agent-queue-items">
+              <For each={props.queue?.deliveries.filter((item) => item.status === "queued") ?? []}>
+                {(delivery) => (
+                  <div class="agent-queue-item">
+                    <span class="agent-queue-position">#{delivery.position ?? "–"}</span>
+                    <details class="agent-queue-message">
+                      <summary>
+                        <strong>
+                          {delivery.sender.kind === "user"
+                            ? t("You")
+                            : delivery.sender.kind === "external"
+                              ? delivery.sender.clientName
+                              : (props.bots.find(
+                                  (bot) =>
+                                    bot.id ===
+                                    (delivery.sender.kind === "bot" ? delivery.sender.botId : ""),
+                                )?.name ?? t("Agent"))}
+                        </strong>
+                        <span>{delivery.text || t("Attachments only")}</span>
+                      </summary>
+                      <div class="agent-queue-message-body">
+                        <p>{delivery.text || t("Attachments only")}</p>
+                        <For each={delivery.attachments}>
+                          {(attachment) => <small>{attachment.name}</small>}
+                        </For>
+                      </div>
+                    </details>
+                    <button
+                      type="button"
+                      class="agent-queue-cancel"
+                      aria-label={t("Cancel queued message {position}", {
+                        position: delivery.position ?? "",
+                      })}
+                      title={t("Cancel queued message {position}", {
+                        position: delivery.position ?? "",
+                      })}
+                      onClick={() => props.onCancelQueuedMessage(delivery.id)}
+                    >
+                      <CloseIcon />
+                    </button>
+                  </div>
+                )}
+              </For>
+            </div>
+          </section>
+        </Show>
         <div class="composer">
           <button
             type="button"
             class="composer-button"
-            aria-label="Attach a file"
+            aria-label={t("Attach a file")}
             disabled={
               props.agentPickerOpen ||
               attachmentBusy() ||
@@ -1999,19 +2536,23 @@ export function Conversation(props: ConversationProps) {
           <div class="composer-input-label">
             <ComposerEditor
               botId={props.bot?.id}
-              bots={props.bots}
+              bots={teamBots()}
               value={currentDraft().text}
               disabled={
                 props.agentPickerOpen || submitting() || !agentReady() || onboardingModelRequired()
               }
               placeholder={
                 !agentReady()
-                  ? "Complete agent CLI setup to start"
+                  ? t("Complete agent CLI setup to start")
                   : onboardingModelRequired()
-                    ? "Choose a model to continue"
+                    ? t("Choose a model to continue")
                     : replyTarget()
-                      ? "Reply…"
-                      : `Message ${props.agentPickerOpen ? "agent" : (props.bot?.name ?? "agent")}`
+                      ? t("Reply…")
+                      : t("Message {name}", {
+                          name: props.agentPickerOpen
+                            ? t("agent")
+                            : (props.bot?.name ?? t("agent")),
+                        })
               }
               ariaLabel={`Message ${props.agentPickerOpen ? "agent" : (props.bot?.name ?? "agent")}`}
               onValueChange={(text) => updateCurrentDraft({ text })}
@@ -2024,7 +2565,7 @@ export function Conversation(props: ConversationProps) {
               <button
                 type="button"
                 class="voice-button"
-                aria-label="Send message"
+                aria-label={t("Send message")}
                 disabled={submitting() || !agentReady() || onboardingModelRequired()}
                 onClick={() => void submitMessage()}
               >
@@ -2035,7 +2576,7 @@ export function Conversation(props: ConversationProps) {
             <button
               type="button"
               class="voice-button voice-button-active"
-              aria-label="Stop agent"
+              aria-label={t("Stop agent")}
               onClick={props.onStop}
             >
               <StopIcon />
@@ -2050,7 +2591,7 @@ export function Conversation(props: ConversationProps) {
             <button
               type="button"
               class="media-dismiss"
-              aria-label="Close media preview"
+              aria-label={t("Close media preview")}
               onClick={() => setMediaPreview(null)}
             />
             <section
@@ -2062,7 +2603,7 @@ export function Conversation(props: ConversationProps) {
               <button
                 type="button"
                 class="media-close"
-                aria-label="Close media preview"
+                aria-label={t("Close media preview")}
                 onClick={() => setMediaPreview(null)}
               >
                 <CloseIcon />
@@ -2083,7 +2624,7 @@ export function Conversation(props: ConversationProps) {
               </Show>
               <Show when={preview().attachment.previewKind === "text"}>
                 <pre class="media-text">
-                  {preview().loading ? "Loading…" : (preview().error ?? preview().text)}
+                  {preview().loading ? t("Loading…") : (preview().error ?? preview().text)}
                 </pre>
               </Show>
               <div class="media-caption">
@@ -2092,13 +2633,13 @@ export function Conversation(props: ConversationProps) {
                   type="button"
                   onClick={() => attachmentAction(preview().attachment, "open")}
                 >
-                  Open
+                  {t("Open")}
                 </button>
                 <button
                   type="button"
                   onClick={() => attachmentAction(preview().attachment, "reveal")}
                 >
-                  Show in Finder
+                  {t("Show in Finder")}
                 </button>
               </div>
             </section>
@@ -2111,7 +2652,7 @@ export function Conversation(props: ConversationProps) {
           id="browser-side-panel"
           class="browser-panel"
           classList={{ "browser-panel-controlled": Boolean(activeBrowserControl()) }}
-          aria-label="Browser"
+          aria-label={t("Browser")}
         >
           <PanelResizer
             class="right-panel-resizer"
@@ -2135,12 +2676,12 @@ export function Conversation(props: ConversationProps) {
           />
           <header class="browser-panel-header">
             <div class="browser-tabs">
-              <div class="browser-tab-strip" role="tablist" aria-label="Browser tabs">
+              <div class="browser-tab-strip" role="tablist" aria-label={t("Browser tabs")}>
                 <For each={browserTabs()}>
                   {(tab) => {
                     const control = () => browserControlForTab(tab);
                     const controller = () => browserControllerForTab(tab);
-                    const title = () => (tab.loading ? "Loading…" : tab.title || tab.url);
+                    const title = () => (tab.loading ? t("Loading…") : tab.title || tab.url);
                     return (
                       <div
                         class="browser-tab-wrap"
@@ -2191,7 +2732,7 @@ export function Conversation(props: ConversationProps) {
                 <button
                   type="button"
                   class="browser-new-tab"
-                  aria-label="New browser tab"
+                  aria-label={t("New browser tab")}
                   onClick={() => {
                     setBrowserAddress("https://www.google.com");
                     void openBrowserAddress();
@@ -2203,15 +2744,20 @@ export function Conversation(props: ConversationProps) {
             </div>
           </header>
           <div class="browser-toolbar">
-            <button type="button" aria-label="Go back" class="browser-toolbar-button" disabled>
+            <button type="button" aria-label={t("Go back")} class="browser-toolbar-button" disabled>
               <BrowserBackIcon />
             </button>
-            <button type="button" aria-label="Go forward" class="browser-toolbar-button" disabled>
+            <button
+              type="button"
+              aria-label={t("Go forward")}
+              class="browser-toolbar-button"
+              disabled
+            >
               <BrowserForwardIcon />
             </button>
             <button
               type="button"
-              aria-label="Reload page"
+              aria-label={t("Reload page")}
               class="browser-toolbar-button"
               onClick={() => void openBrowserAddress()}
             >
@@ -2226,19 +2772,19 @@ export function Conversation(props: ConversationProps) {
             >
               <input
                 value={browserAddress()}
-                aria-label="Browser address"
+                aria-label={t("Browser address")}
                 onInput={(event) => setBrowserAddress(event.currentTarget.value)}
               />
             </form>
-            <button type="button" class="browser-toolbar-button" aria-label="Browser menu">
+            <button type="button" class="browser-toolbar-button" aria-label={t("Browser menu")}>
               <span class="browser-menu-dots">•••</span>
             </button>
           </div>
           <div class="browser-surface" ref={(element) => (browserSurface = element)}>
             <Show when={browserTabs().length === 0}>
               <div class="browser-empty-state">
-                <strong>Open a page</strong>
-                <span>The agent can browse here while it works.</span>
+                <strong>{t("Open a page")}</strong>
+                <span>{t("The agent can browse here while it works.")}</span>
               </div>
             </Show>
           </div>
@@ -2246,7 +2792,11 @@ export function Conversation(props: ConversationProps) {
       </Show>
 
       <Show when={settingsOpen() && props.bot}>
-        <aside id="settings-side-panel" class="agent-settings-panel" aria-label="Agent settings">
+        <aside
+          id="settings-side-panel"
+          class="agent-settings-panel"
+          aria-label={t("Agent settings")}
+        >
           <PanelResizer
             class="right-panel-resizer"
             label="Resize right panel"
@@ -2271,16 +2821,16 @@ export function Conversation(props: ConversationProps) {
             <button
               type="button"
               class="agent-settings-nav-button"
-              aria-label="Back to details"
+              aria-label={t("Back to details")}
               onClick={() => setActiveRightPanel("none")}
             >
               <BackIcon />
             </button>
-            <h2>Settings</h2>
+            <h2>{t("Settings")}</h2>
             <button
               type="button"
               class="agent-settings-nav-button"
-              aria-label="Close details"
+              aria-label={t("Close details")}
               onClick={() => setActiveRightPanel("none")}
             >
               <CloseIcon />
@@ -2290,15 +2840,15 @@ export function Conversation(props: ConversationProps) {
             <button
               type="button"
               class="agent-settings-avatar"
-              aria-label="Edit agent avatar"
+              aria-label={t("Edit agent avatar")}
               aria-expanded={avatarPickerOpen()}
               onClick={() => setAvatarPickerOpen((open) => !open)}
             >
               <AgentAvatar shape={avatarShape()} color={avatarColor()} bot={props.bot} />
             </button>
             <Show when={avatarPickerOpen()}>
-              <section class="avatar-editor" aria-label="Avatar editor">
-                <fieldset class="avatar-shape-grid" aria-label="Character shape">
+              <section class="avatar-editor" aria-label={t("Avatar editor")}>
+                <fieldset class="avatar-shape-grid" aria-label={t("Character shape")}>
                   <For each={AVATAR_SHAPES}>
                     {(shape) => (
                       <button
@@ -2318,7 +2868,7 @@ export function Conversation(props: ConversationProps) {
                   </For>
                 </fieldset>
                 <div class="avatar-editor-divider" />
-                <fieldset class="avatar-color-grid" aria-label="Character color">
+                <fieldset class="avatar-color-grid" aria-label={t("Character color")}>
                   <For each={AVATAR_COLORS}>
                     {(color) => (
                       <button
@@ -2340,39 +2890,39 @@ export function Conversation(props: ConversationProps) {
               </section>
             </Show>
             <label class="agent-settings-field">
-              <span>Name</span>
+              <span>{t("Name")}</span>
               <input
                 value={settingsName()}
-                aria-label="Agent name"
+                aria-label={t("Agent name")}
                 onInput={(event) => setSettingsName(event.currentTarget.value)}
                 onBlur={() => saveBotPatch({ name: settingsName().trim() || "New agent" })}
               />
             </label>
             <label class="agent-settings-field">
-              <span>Title</span>
+              <span>{t("Title")}</span>
               <input
                 value={settingsTitle()}
-                aria-label="Agent title"
-                placeholder="Describe what your agent does"
+                aria-label={t("Agent title")}
+                placeholder={t("Describe what your agent does")}
                 onInput={(event) => setSettingsTitle(event.currentTarget.value)}
                 onBlur={() => saveBotPatch({ role: settingsTitle().trim() })}
               />
             </label>
             <label class="agent-settings-field agent-settings-description">
-              <span>Description</span>
+              <span>{t("Description")}</span>
               <textarea
                 rows="4"
                 value={settingsDescription()}
-                aria-label="Agent description"
-                placeholder="What this agent is for"
+                aria-label={t("Agent description")}
+                placeholder={t("What this agent is for")}
                 onInput={(event) => setSettingsDescription(event.currentTarget.value)}
                 onBlur={() => saveBotPatch({ description: settingsDescription() })}
               />
             </label>
             <section class="agent-settings-model" aria-labelledby="agent-model-heading">
               <div class="agent-settings-section-heading">
-                <strong id="agent-model-heading">Runtime</strong>
-                <span>Choose how this agent runs</span>
+                <strong id="agent-model-heading">{t("Runtime")}</strong>
+                <span>{t("Choose how this agent runs")}</span>
               </div>
               <div class="agent-settings-model-controls">
                 <div class="agent-settings-model-option">
@@ -2385,8 +2935,8 @@ export function Conversation(props: ConversationProps) {
                     disabled={!anyProviderReady() || agentActivity() === "Working"}
                     disabledReason={
                       agentActivity() === "Working"
-                        ? "Wait for the current work to finish before changing models."
-                        : "Models are available after an agent CLI connects."
+                        ? t("Wait for the current work to finish before changing models.")
+                        : t("Models are available after an agent CLI connects.")
                     }
                     onChange={(model) => void selectAndConfirmModel(model)}
                   />
@@ -2395,10 +2945,10 @@ export function Conversation(props: ConversationProps) {
                   </Show>
                 </div>
                 <label class="agent-settings-model-row agent-settings-thinking-row">
-                  <span>Reasoning</span>
+                  <span>{t("Reasoning")}</span>
                   <select
                     value={settingsReasoning()}
-                    aria-label="Agent reasoning level"
+                    aria-label={t("Agent reasoning level")}
                     onChange={(event) => {
                       const reasoningEffort = event.currentTarget.value as AgentReasoningEffort;
                       setSettingsReasoning(reasoningEffort);
@@ -2421,15 +2971,15 @@ export function Conversation(props: ConversationProps) {
             </Show>
             <div class="agent-settings-notifications">
               <div>
-                <strong>Notifications</strong>
-                <span>Get notified when this agent finishes or needs input</span>
+                <strong>{t("Notifications")}</strong>
+                <span>{t("Get notified when this agent finishes or needs input")}</span>
               </div>
               <button
                 type="button"
                 role="switch"
                 class="settings-switch"
                 classList={{ "settings-switch-on": settingsNotifications() }}
-                aria-label="Notifications"
+                aria-label={t("Notifications")}
                 aria-checked={settingsNotifications()}
                 onClick={() => {
                   const next = !settingsNotifications();
@@ -2440,6 +2990,120 @@ export function Conversation(props: ConversationProps) {
                 <span />
               </button>
             </div>
+            <div class="agent-settings-notifications">
+              <div>
+                <strong>{t("Coordinate only")}</strong>
+                <span>
+                  {t(
+                    "The app blocks this agent from editing files and running commands, so it must delegate work to teammates.",
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                class="settings-switch"
+                classList={{ "settings-switch-on": props.bot?.coordinatorOnly === true }}
+                aria-label={t("Coordinate only")}
+                aria-checked={props.bot?.coordinatorOnly === true}
+                onClick={() =>
+                  saveBotPatch({ coordinatorOnly: !(props.bot?.coordinatorOnly === true) })
+                }
+              >
+                <span />
+              </button>
+            </div>
+            <Show when={(props.projects ?? []).length > 0}>
+              <section class="agent-settings-placement" aria-label={t("Project")}>
+                <label>
+                  <strong>{t("Project")}</strong>
+                  <select
+                    value={props.bot?.projectId ?? ""}
+                    disabled={projectBusy()}
+                    onChange={(event) => void placeBot(event.currentTarget.value || null, null)}
+                  >
+                    <option value="">{t("No project")}</option>
+                    <For each={props.projects ?? []}>
+                      {(project) => <option value={project.id}>{project.name}</option>}
+                    </For>
+                  </select>
+                </label>
+                <Show when={props.bot?.projectId}>
+                  <label>
+                    <strong>{t("Reports to")}</strong>
+                    <select
+                      value={props.bot?.reportsTo ?? ""}
+                      disabled={projectBusy()}
+                      onChange={(event) =>
+                        void placeBot(
+                          props.bot?.projectId ?? null,
+                          event.currentTarget.value || null,
+                        )
+                      }
+                    >
+                      <option value="">{t("Nobody (top of the project)")}</option>
+                      <For
+                        each={props.bots.filter(
+                          (bot) =>
+                            bot.projectId === props.bot?.projectId && bot.id !== props.bot?.id,
+                        )}
+                      >
+                        {(bot) => <option value={bot.id}>{bot.name}</option>}
+                      </For>
+                    </select>
+                  </label>
+                </Show>
+              </section>
+            </Show>
+            <section class="agent-settings-projects" aria-labelledby="agent-project-folders-title">
+              <div class="agent-settings-projects-heading">
+                <strong id="agent-project-folders-title">{t("Project folders")}</strong>
+                <span>
+                  {t(
+                    "The agent reads and changes only these folders, its own workspace and the shared folder. Anything else asks for your approval.",
+                  )}
+                </span>
+              </div>
+              <Show
+                when={(props.bot?.projectRoots ?? []).length > 0}
+                fallback={
+                  <p class="agent-settings-projects-empty">{t("No project folder yet.")}</p>
+                }
+              >
+                <ul class="agent-settings-projects-list">
+                  <For each={props.bot?.projectRoots ?? []}>
+                    {(folder) => (
+                      <li>
+                        <span title={folder}>{folder}</span>
+                        <button
+                          type="button"
+                          aria-label={t("Remove folder {path}", { path: folder })}
+                          disabled={projectBusy()}
+                          onClick={() => void removeProjectFolder(folder)}
+                        >
+                          ×
+                        </button>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
+              <button
+                type="button"
+                class="agent-settings-projects-add"
+                disabled={projectBusy() || !props.bot}
+                onClick={() => void chooseProjectFolder()}
+              >
+                {projectBusy() ? t("Opening…") : t("Choose or create folder…")}
+              </button>
+              <Show when={projectError()}>
+                {(message) => (
+                  <p class="agent-settings-save-error" role="alert">
+                    {message()}
+                  </p>
+                )}
+              </Show>
+            </section>
           </div>
         </aside>
       </Show>
@@ -2448,8 +3112,14 @@ export function Conversation(props: ConversationProps) {
 }
 
 function reasoningLabel(effort: AgentReasoningEffort): string {
-  if (effort === "xhigh") return "Extra high";
-  return `${effort.slice(0, 1).toUpperCase()}${effort.slice(1)}`;
+  if (effort === "xhigh") return t("Extra high");
+  return t(`${effort.slice(0, 1).toUpperCase()}${effort.slice(1)}`);
+}
+
+function ipcErrorMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  // Electron prefixes IPC errors with the channel; show only the reason.
+  return text.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }
 
 function ThinkingIcon() {

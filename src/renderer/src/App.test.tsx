@@ -162,6 +162,28 @@ describe("OpenBot connected desktop shell", () => {
             ...BOTS.find((bot) => bot.id === input.botId),
             ...input,
           })),
+          listProjects: vi.fn().mockResolvedValue([]),
+          createProject: vi.fn().mockResolvedValue(null),
+          deleteProject: vi.fn().mockResolvedValue(undefined),
+          deleteMessage: vi.fn(),
+          setProjectAutonomy: vi.fn().mockResolvedValue({}),
+          setProjectBudget: vi.fn().mockResolvedValue({}),
+          getProjectUsage: vi.fn().mockImplementation(async (projectId) => ({
+            projectId,
+            turnsLastHour: 3,
+            turnsLastDay: 12,
+            budget: { turnsPerHour: 60, turnsPerDay: 300 },
+          })),
+          placeBot: vi.fn().mockImplementation(async (input) => ({
+            ...BOTS.find((bot) => bot.id === input.botId),
+            projectId: input.projectId,
+            reportsTo: input.reportsTo,
+          })),
+          chooseProjectFolder: vi.fn().mockResolvedValue(null),
+          removeProjectFolder: vi.fn().mockImplementation(async (input) => ({
+            ...BOTS.find((bot) => bot.id === input.botId),
+            projectRoots: [],
+          })),
           deleteBot: vi.fn().mockResolvedValue(undefined),
           readConversation: vi.fn().mockImplementation(async (botId) => ({
             botId,
@@ -188,6 +210,7 @@ describe("OpenBot connected desktop shell", () => {
             .fn()
             .mockImplementation(async (botId) => ({ botId, paused: false, deliveries: [] })),
           cancelQueuedMessage: vi.fn().mockResolvedValue(undefined),
+          editQueuedMessage: vi.fn().mockResolvedValue(undefined),
           setQueuePaused: vi.fn().mockResolvedValue(undefined),
           interrupt: vi.fn().mockResolvedValue(undefined),
           respondToPrompt: vi.fn().mockResolvedValue(undefined),
@@ -241,6 +264,126 @@ describe("OpenBot connected desktop shell", () => {
         },
       },
     });
+  });
+
+  it("deletes a queued message only after confirmation and removes it from the queue", async () => {
+    let queued = true;
+    vi.mocked(window.openbot.agent.readConversation).mockImplementation(async (botId) => ({
+      botId,
+      threadId: "thread-chief",
+      activeTurnId: null,
+      revision: 1,
+      messages:
+        botId === "chief"
+          ? [
+              {
+                id: "delete-me",
+                author: "user",
+                text: "Remove this queued request",
+                createdAt: "2026-11-27T12:00:00Z",
+                status: "completed",
+              },
+            ]
+          : [],
+    }));
+    vi.mocked(window.openbot.agent.listQueue).mockImplementation(async (botId) => ({
+      botId,
+      paused: true,
+      deliveries:
+        botId === "chief" && queued
+          ? [
+              {
+                id: "delete-me",
+                messageId: "m-delete",
+                recipientBotId: "chief",
+                sender: { kind: "user" },
+                text: "Remove this queued request",
+                attachments: [],
+                replyToMessageId: null,
+                status: "queued",
+                turnId: null,
+                error: null,
+                createdAt: "2026-11-27T12:00:00Z",
+                position: 1,
+              },
+            ]
+          : [],
+    }));
+    vi.mocked(window.openbot.agent.deleteMessage).mockImplementation(async ({ botId }) => {
+      queued = false;
+      return {
+        botId,
+        threadId: "thread-chief",
+        activeTurnId: null,
+        revision: 2,
+        deletedMessageIds: ["delete-me"],
+        messages: [],
+      };
+    });
+    render(() => <App />);
+    const entry = await waitFor(() => {
+      const node = document.querySelector('[data-message-id="delete-me"]');
+      expect(node).not.toBeNull();
+      return node as HTMLElement;
+    });
+    await fireEvent.click(within(entry).getByRole("button", { name: "More message actions" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Delete message" }));
+    let dialog = screen.getByRole("dialog", { name: "Delete message" });
+    expect(window.openbot.agent.deleteMessage).not.toHaveBeenCalled();
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(within(entry).getByText("Remove this queued request")).toBeInTheDocument();
+    await fireEvent.click(within(entry).getByRole("button", { name: "More message actions" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Delete message" }));
+    dialog = screen.getByRole("dialog", { name: "Delete message" });
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Delete message" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Remove this queued request")).not.toBeInTheDocument(),
+    );
+    expect(window.openbot.agent.deleteMessage).toHaveBeenCalledExactlyOnceWith({
+      botId: "chief",
+      messageId: "delete-me",
+    });
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
+  });
+  it("offers deletion for a nonempty project and removes its team only after confirmation", async () => {
+    vi.mocked(window.openbot.agent.listProjects).mockResolvedValue([
+      { id: "p-delete", name: "Remove studio", folder: "C:/KeepFiles", createdAt: "2026-11-27" },
+    ]);
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue(
+      BOTS.map((bot) => ({ ...bot, projectId: "p-delete" })),
+    );
+    render(() => <App />);
+    const button = await screen.findByRole("button", { name: "Delete project Remove studio" });
+    await fireEvent.click(button);
+    const dialog = screen.getByRole("dialog", { name: "Delete project and team" });
+    expect(dialog).toHaveTextContent("2 agents");
+    expect(dialog).toHaveTextContent("Files in the project folder are kept");
+    expect(window.openbot.agent.deleteProject).not.toHaveBeenCalled();
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Delete project and team" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Delete project Remove studio" })).toBeNull(),
+    );
+    expect(window.openbot.agent.deleteProject).toHaveBeenCalledExactlyOnceWith("p-delete");
+    expect(window.openbot.agent.deleteBot).not.toHaveBeenCalled();
+  });
+  it("keeps the project and confirmation visible if stopping or deletion fails", async () => {
+    vi.mocked(window.openbot.agent.listProjects).mockResolvedValue([
+      { id: "p-fail", name: "Keep studio", folder: "C:/KeepFiles", createdAt: "2026-11-27" },
+    ]);
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue(
+      BOTS.map((bot) => ({ ...bot, projectId: "p-fail" })),
+    );
+    vi.mocked(window.openbot.agent.deleteProject).mockRejectedValue(
+      new Error("Could not confirm stop"),
+    );
+    render(() => <App />);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Delete project Keep studio" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Delete project and team" });
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Delete project and team" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Could not confirm stop");
+    expect(screen.getByRole("button", { name: "Delete project Keep studio" })).toBeInTheDocument();
   });
 
   it("requires a provider choice before starting agents", async () => {
@@ -468,7 +611,7 @@ describe("OpenBot connected desktop shell", () => {
       cliVersion: "0.144.1",
       auth: { kind: "signed-out" },
       capabilities: { chat: "unavailable", browser: "ready", computerUse: "unavailable" },
-      message: "Run `codex login`, then restart OpenBot.",
+      message: "Run `codex login`, then restart Alpha Studio AI.",
       fullAccess: true,
     });
     render(() => <App />);
@@ -496,13 +639,9 @@ describe("OpenBot connected desktop shell", () => {
     expect(screen.queryByRole("menuitem", { name: "Export data" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Export diagnostics" })).not.toBeInTheDocument();
 
-    await screen.findByRole("menuitem", { name: "Send feedback" });
-    fireEvent.click(screen.getByRole("menuitem", { name: "Send feedback" }));
-    await waitFor(() => expect(window.openbot.openExternal).toHaveBeenCalledWith("feedback"));
-
-    fireEvent.click(accountButton);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Message" }));
-    await waitFor(() => expect(window.openbot.openExternal).toHaveBeenCalledWith("message"));
+    // No links to third-party sites or the upstream author remain in the account menu.
+    expect(screen.queryByRole("menuitem", { name: "Send feedback" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Message" })).not.toBeInTheDocument();
   });
 
   it("shows an available update, downloads it, and exposes restart to install", async () => {
@@ -696,7 +835,7 @@ describe("OpenBot connected desktop shell", () => {
 
     await fireEvent.click(screen.getByRole("button", { name: "New agent" }));
     await fireEvent.click(screen.getByRole("option", { name: "Create new agent" }));
-    await fireEvent.click(await screen.findByRole("button", { name: "Criar agente" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Create agent" }));
 
     expect(await screen.findByRole("heading", { name: "New agent" })).toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "Agent settings" })).not.toBeInTheDocument();
@@ -721,22 +860,20 @@ describe("OpenBot connected desktop shell", () => {
     render(() => <App />);
     await screen.findByRole("heading", { name: "Chief" });
     for (const selection of [
-      { template: "developer", provider: "codex", name: "Alpha Developer" },
-      { template: "reviewer", provider: "claude", name: "Alpha Reviewer" },
+      { template: "Developer", provider: "codex", name: "Alpha Developer" },
+      { template: "Reviewer", provider: "claude", name: "Alpha Reviewer" },
     ]) {
       fireEvent.click(screen.getByRole("button", { name: "New agent" }));
       fireEvent.click(screen.getByRole("option", { name: "Create new agent" }));
-      const dialog = await screen.findByRole("dialog", { name: "Criar agente" });
-      fireEvent.change(within(dialog).getByLabelText("Template"), {
-        target: { value: selection.template },
-      });
-      fireEvent.change(within(dialog).getByLabelText("Provedor"), {
+      const dialog = await screen.findByRole("dialog", { name: "Create agent" });
+      fireEvent.click(within(dialog).getByRole("button", { name: selection.template }));
+      fireEvent.change(within(dialog).getByLabelText("Provider"), {
         target: { value: selection.provider },
       });
-      expect(within(dialog).getByLabelText("Nome do agente")).toHaveValue(selection.name);
-      fireEvent.click(within(dialog).getByRole("button", { name: "Criar agente" }));
+      expect(within(dialog).getByLabelText("Agent name")).toHaveValue(selection.name);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Create agent" }));
       await screen.findByRole("heading", { name: selection.name });
-      expect(screen.queryByRole("dialog", { name: "Criar agente" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Create agent" })).not.toBeInTheDocument();
     }
     expect(window.openbot.agent.createBot).toHaveBeenNthCalledWith(
       1,
@@ -771,16 +908,173 @@ describe("OpenBot connected desktop shell", () => {
     await screen.findByRole("heading", { name: "Chief" });
     fireEvent.click(screen.getByRole("button", { name: "New agent" }));
     fireEvent.click(screen.getByRole("option", { name: "Create new agent" }));
-    const dialog = await screen.findByRole("dialog", { name: "Criar agente" });
-    fireEvent.change(within(dialog).getByLabelText("Template"), { target: { value: "developer" } });
-    fireEvent.change(within(dialog).getByLabelText("Provedor"), { target: { value: "claude" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Criar agente" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create agent" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Developer" }));
+    fireEvent.change(within(dialog).getByLabelText("Provider"), { target: { value: "claude" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create agent" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "Profile could not be saved",
     );
-    expect(within(dialog).getByLabelText("Nome do agente")).toHaveValue("Alpha Developer");
-    expect(within(dialog).getByLabelText("Provedor")).toHaveValue("claude");
+    expect(within(dialog).getByLabelText("Agent name")).toHaveValue("Alpha Developer");
+    expect(within(dialog).getByLabelText("Provider")).toHaveValue("claude");
     expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("groups agents by project, shows the hierarchy and changes the project mode", async () => {
+    vi.mocked(window.openbot.agent.listProjects).mockResolvedValue([
+      { id: "p1", name: "Alpha Teste", folder: "C:\\Projects\\alpha", createdAt: "2026-11-27" },
+    ]);
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue(
+      BOTS.map((bot, index) =>
+        index === 0
+          ? { ...bot, projectId: "p1", reportsTo: null }
+          : index === 1
+            ? { ...bot, projectId: "p1", reportsTo: BOTS[0]?.id ?? null }
+            : bot,
+      ),
+    );
+    vi.mocked(window.openbot.agent).setProjectAutonomy = vi.fn().mockResolvedValue({});
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(() => <App />);
+    const group = await screen.findByRole("region", { name: "Alpha Teste" });
+    const rows = within(group)
+      .getAllByRole("button", { pressed: false })
+      .concat(within(group).queryAllByRole("button", { pressed: true }));
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(group.querySelector(".bot-row-child")).not.toBeNull();
+
+    await fireEvent.click(within(group).getByRole("button", { name: /Mode of Alpha Teste/ }));
+    expect(
+      await screen.findByText("3/60 turns in the last hour · 12/300 today"),
+    ).toBeInTheDocument();
+    await fireEvent.input(screen.getByLabelText("Turns per hour"), { target: { value: "20" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
+    await waitFor(() =>
+      expect(window.openbot.agent.setProjectBudget).toHaveBeenCalledWith({
+        projectId: "p1",
+        budget: { turnsPerHour: 20, turnsPerDay: 300, maxAgents: 8 },
+      }),
+    );
+    await fireEvent.click(within(group).getByRole("button", { name: /Mode of Alpha Teste/ }));
+    // Full access needs an explicit confirmation; cancelling changes nothing.
+    await fireEvent.click(screen.getByRole("menuitemradio", { name: /Full access/ }));
+    expect(confirm).toHaveBeenCalled();
+    expect(window.openbot.agent.setProjectAutonomy).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("menuitemradio", { name: /^Manual/ }));
+    await waitFor(() =>
+      expect(window.openbot.agent.setProjectAutonomy).toHaveBeenCalledWith({
+        projectId: "p1",
+        autonomy: "manual",
+      }),
+    );
+    confirm.mockRestore();
+  });
+
+  it("creates a new project's first agent in that project while another team's chat is selected", async () => {
+    vi.mocked(window.openbot.agent.listProjects).mockResolvedValue([
+      { id: "p1", name: "Leonidas", folder: "C:/Projects/leonidas", createdAt: "2026-11-27" },
+    ]);
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue(
+      BOTS.map((bot) => ({ ...bot, projectId: "p1" })),
+    );
+    vi.mocked(window.openbot.agent.createProject).mockResolvedValue({
+      id: "p2",
+      name: "Loja",
+      folder: "C:/Projects/loja",
+      createdAt: "2026-11-27",
+    });
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    await fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const projectDialog = await screen.findByRole("dialog", { name: "New project" });
+    await fireEvent.input(within(projectDialog).getByLabelText("Project name"), {
+      target: { value: "Loja" },
+    });
+    await fireEvent.click(
+      within(projectDialog).getByRole("button", { name: "Choose folder and create" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Create agent" });
+    expect(within(dialog).getByLabelText("Project")).toHaveValue("p2");
+    expect(within(dialog).queryByRole("option", { name: "Chief" })).not.toBeInTheDocument();
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Create agent" }));
+    await waitFor(() =>
+      expect(window.openbot.agent.createBot).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: "p2", reportsTo: null }),
+      ),
+    );
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("adds an agent to the chosen project without inheriting the active chat's project", async () => {
+    vi.mocked(window.openbot.agent.listProjects).mockResolvedValue([
+      { id: "p1", name: "Leonidas", folder: "C:/Projects/leonidas", createdAt: "2026-11-27" },
+      { id: "p2", name: "Loja", folder: "C:/Projects/loja", createdAt: "2026-11-27" },
+    ]);
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue(
+      BOTS.map((bot, index) => ({ ...bot, projectId: index === 0 ? "p1" : "p2" })),
+    );
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    await fireEvent.click(screen.getByRole("button", { name: "Add agent to Loja" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create agent" });
+    expect(within(dialog).getByLabelText("Project")).toHaveValue("p2");
+    expect(within(dialog).getByRole("option", { name: "Sales Outbound" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: "Chief" })).not.toBeInTheDocument();
+    await fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Team of Leonidas" }));
+    const picker = screen.getByRole("listbox");
+    expect(within(picker).getByRole("option", { name: "Chief" })).toBeInTheDocument();
+    expect(
+      within(picker).queryByRole("option", { name: "Sales Outbound" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("turns coordinate-only mode on from the agent settings", async () => {
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    await fireEvent.click(screen.getByRole("button", { name: "View agent settings" }));
+    const settings = screen.getByRole("complementary", { name: "Agent settings" });
+    const toggle = within(settings).getByRole("switch", { name: "Coordinate only" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(window.openbot.agent.updateBot).toHaveBeenCalledWith({
+        botId: "chief",
+        coordinatorOnly: true,
+      }),
+    );
+  });
+
+  it("lets the user pick a project folder through the system dialog", async () => {
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue(
+      BOTS.map((bot) => (bot.id === "chief" ? { ...bot, projectRoots: ["C:ClientsAcme"] } : bot)),
+    );
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    await fireEvent.click(screen.getByRole("button", { name: "View agent settings" }));
+    const settings = screen.getByRole("complementary", { name: "Agent settings" });
+    expect(within(settings).getByText("C:ClientsAcme")).toBeInTheDocument();
+
+    await fireEvent.click(
+      within(settings).getByRole("button", { name: "Choose or create folder…" }),
+    );
+    await waitFor(() =>
+      expect(window.openbot.agent.chooseProjectFolder).toHaveBeenCalledWith("chief"),
+    );
+    // The renderer never sends a folder path to grant; only the main-process dialog chooses it.
+    expect(window.openbot.agent.updateBot).not.toHaveBeenCalledWith(
+      expect.objectContaining({ projectRoots: expect.anything() }),
+    );
+
+    await fireEvent.click(
+      within(settings).getByRole("button", { name: "Remove folder C:ClientsAcme" }),
+    );
+    await waitFor(() =>
+      expect(window.openbot.agent.removeProjectFolder).toHaveBeenCalledWith({
+        botId: "chief",
+        path: "C:ClientsAcme",
+      }),
+    );
   });
 
   it("resizes and persists the left and right side panels", async () => {
@@ -1876,6 +2170,330 @@ describe("OpenBot connected desktop shell", () => {
     expect(await screen.findByText("for-chief.png")).toBeInTheDocument();
   });
 
+  it("keeps each team's queue inside its project and controls the unvisited recipient's queue", async () => {
+    vi.mocked(window.openbot.agent.listProjects).mockResolvedValue([
+      { id: "p1", name: "Leonidas", folder: "C:/Projects/leonidas", createdAt: "2026-11-27" },
+      { id: "p2", name: "Loja", folder: "C:/Projects/loja", createdAt: "2026-11-27" },
+    ]);
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue([
+      { ...BOTS[0], projectId: "p1" },
+      { ...BOTS[1], projectId: "p1" },
+      { ...BOTS[1], id: "store-worker", name: "Store worker", projectId: "p2" },
+    ]);
+    vi.mocked(window.openbot.agent.listQueue).mockImplementation(async (botId) => ({
+      botId,
+      paused: botId === "sales-outbound",
+      deliveries:
+        botId === "chief"
+          ? []
+          : [
+              {
+                id: `delivery-${botId}`,
+                messageId: `message-${botId}`,
+                recipientBotId: botId,
+                sender: { kind: "user" },
+                text: botId === "sales-outbound" ? "Review the GPU queue" : "Review store checkout",
+                attachments: [],
+                replyToMessageId: null,
+                status: "queued",
+                position: 1,
+                turnId: null,
+                error: null,
+                createdAt: "2026-11-27T10:00:00Z",
+              },
+            ],
+    }));
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    const project = screen.getByRole("region", { name: "Leonidas" });
+    await fireEvent.click(within(project).getByRole("tab", { name: "Queue" }));
+    let queue = within(project).getByLabelText("Queue of Leonidas");
+    await waitFor(() => expect(queue.querySelector(".project-queue-count")).toHaveTextContent("1"));
+    const summary = queue.querySelector("summary");
+    if (!summary) throw Error("Missing project queue");
+    await fireEvent.click(summary);
+    expect(queue).toHaveAttribute("open");
+    emitAgentEvent?.({ type: "bots-changed", bots: await window.openbot.agent.listBots() });
+    queue = screen.getByLabelText("Queue of Leonidas");
+    expect(queue).toHaveAttribute("open");
+    expect(queue.querySelector(".project-queue-preview")).toHaveTextContent("Review the GPU queue");
+    expect(within(queue).queryByText("Review store checkout")).not.toBeInTheDocument();
+    expect(document.querySelector(".composer-wrap .agent-queue-bar")).toBeNull();
+    await fireEvent.click(
+      within(queue).getByRole("button", { name: "Cancel queued message 1 for Sales Outbound" }),
+    );
+    expect(window.openbot.agent.cancelQueuedMessage).toHaveBeenCalledWith({
+      botId: "sales-outbound",
+      deliveryId: "delivery-sales-outbound",
+    });
+    await fireEvent.click(within(queue).getByRole("button", { name: "Resume queue" }));
+    expect(window.openbot.agent.setQueuePaused).toHaveBeenCalledWith({
+      botId: "sales-outbound",
+      paused: false,
+    });
+    emitAgentEvent?.({
+      type: "queue-changed",
+      snapshot: { botId: "sales-outbound", paused: false, deliveries: [] },
+    });
+    expect(queue.querySelector(".project-queue-count")).toHaveTextContent("0");
+    expect(within(queue).getByText("No pending messages")).toBeInTheDocument();
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("lets the user choose a conversation background and pause character reactions without sending a message", async () => {
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation appearance" }));
+    const menu = screen.getByRole("dialog", { name: "Conversation appearance" });
+    await fireEvent.click(within(menu).getByRole("button", { name: "Soft aurora" }));
+    expect(screen.getByRole("main", { name: "Conversation" })).toHaveAttribute(
+      "data-wallpaper",
+      "aurora",
+    );
+    expect(
+      JSON.parse(localStorage.getItem("alpha.conversationAppearance") ?? "{}").background,
+    ).toBe("aurora");
+    const motion = within(menu).getByRole("checkbox", { name: /Character reactions/ });
+    await fireEvent.click(motion);
+    expect(document.querySelector(".bot-avatar-motion-off")).not.toBeNull();
+    expect(JSON.parse(localStorage.getItem("alpha.conversationAppearance") ?? "{}").reactions).toBe(
+      false,
+    );
+    await fireEvent.click(within(menu).getByRole("button", { name: "Plain graphite" }));
+    expect(screen.getByRole("main", { name: "Conversation" })).toHaveAttribute(
+      "data-wallpaper",
+      "plain",
+    );
+    await fireEvent.click(within(menu).getByRole("button", { name: "Cozy studio" }));
+    await fireEvent.click(motion);
+    await fireEvent.keyDown(menu, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Conversation appearance" }),
+    ).not.toBeInTheDocument();
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("shows actual work and input states in the conversation header", async () => {
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    const title = screen.getByRole("button", { name: "View agent settings" });
+    expect(title).toHaveTextContent("Ready");
+    emitAgentEvent?.({
+      type: "turn-started",
+      botId: "chief",
+      threadId: "thread-chief",
+      turnId: "actual-turn",
+    });
+    expect(title).toHaveTextContent("Working");
+    emitAgentEvent?.({
+      type: "turn-completed",
+      botId: "chief",
+      threadId: "thread-chief",
+      turnId: "actual-turn",
+      status: "completed",
+    });
+    expect(title).toHaveTextContent("Completed");
+    expect(title.querySelector(".bot-avatar-responded")).not.toBeNull();
+    emitAgentEvent?.({
+      type: "prompt",
+      botId: "chief",
+      requestId: "input-request",
+      threadId: "thread-chief",
+      turnId: "actual-turn",
+      questions: [
+        {
+          id: "choice",
+          isSecret: false,
+          header: "Choice",
+          question: "Choose a direction",
+          options: [{ label: "Continue", description: "Continue the task" }],
+        },
+      ],
+    });
+    expect(title).toHaveTextContent("Needs your input");
+  });
+
+  it("keeps project views independent and shows real work, waiting and attention counts", async () => {
+    vi.mocked(window.openbot.agent.listProjects).mockResolvedValue([
+      { id: "p1", name: "Studio", folder: "C:/Studio", createdAt: "2026-11-27" },
+    ]);
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue(
+      BOTS.map((bot) => ({ ...bot, projectId: "p1" })),
+    );
+    vi.mocked(window.openbot.agent.listQueue).mockImplementation(async (botId) => ({
+      botId,
+      paused: botId === "sales-outbound",
+      deliveries: [
+        {
+          id: `d-${botId}`,
+          messageId: `m-${botId}`,
+          recipientBotId: botId,
+          sender: { kind: "user" },
+          text: "Actual queued work",
+          attachments: [],
+          replyToMessageId: null,
+          status: botId === "chief" ? "running" : "queued",
+          position: botId === "chief" ? null : 1,
+          turnId: null,
+          error: null,
+          createdAt: "2026-11-27T10:00:00Z",
+        },
+      ],
+    }));
+    render(() => <App />);
+    const project = await screen.findByRole("region", { name: "Studio" });
+    await fireEvent.click(within(project).getByRole("tab", { name: "Activity" }));
+    const summary = await within(project).findByRole("region", { name: "Project summary" });
+    await waitFor(() => expect(within(summary).getAllByText("1")).toHaveLength(3));
+    expect(within(project).getByText("Recent messages")).toBeInTheDocument();
+    await fireEvent.keyDown(within(project).getByRole("tab", { name: "Activity" }), {
+      key: "ArrowLeft",
+    });
+    expect(within(project).getByRole("tab", { name: "Queue" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(within(project).getByLabelText("Queue of Studio")).toBeInTheDocument();
+    await fireEvent.keyDown(within(project).getByRole("tab", { name: "Queue" }), { key: "Home" });
+    expect(within(project).getByRole("tab", { name: "Agents" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("edits its own waiting message, retains the draft on refusal and saves without a new send", async () => {
+    let currentText = "Original queued request";
+    vi.mocked(window.openbot.agent.listProjects).mockResolvedValue([
+      { id: "p1", name: "Studio", folder: "C:/Studio", createdAt: "2026-11-27" },
+    ]);
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue([{ ...BOTS[0], projectId: "p1" }]);
+    vi.mocked(window.openbot.agent.listQueue).mockImplementation(async (botId) => ({
+      botId,
+      paused: true,
+      deliveries: [
+        {
+          id: "edit-delivery",
+          messageId: "edit-message",
+          recipientBotId: botId,
+          sender: { kind: "user" },
+          text: currentText,
+          attachments: [],
+          replyToMessageId: null,
+          status: "queued",
+          position: 1,
+          turnId: null,
+          error: null,
+          createdAt: "2026-11-27T10:00:00Z",
+        },
+      ],
+    }));
+    vi.mocked(window.openbot.agent.editQueuedMessage)
+      .mockRejectedValueOnce(new Error("Only messages still waiting in the queue can be edited."))
+      .mockImplementationOnce(async (input) => {
+        currentText = input.text;
+      });
+    render(() => <App />);
+    const project = await screen.findByRole("region", { name: "Studio" });
+    await fireEvent.click(within(project).getByRole("tab", { name: "Queue" }));
+    await fireEvent.click(
+      await within(project).findByRole("button", { name: "Edit queued message 1 for Chief" }),
+    );
+    const editor = screen.getByRole("dialog", { name: "Edit queued message" });
+    await fireEvent.input(within(editor).getByLabelText("Message text"), {
+      target: { value: "Revised queued request" },
+    });
+    await fireEvent.click(within(editor).getByRole("button", { name: "Save changes" }));
+    expect(await within(editor).findByRole("alert")).toHaveTextContent(
+      "Only messages still waiting",
+    );
+    expect(within(editor).getByLabelText("Message text")).toHaveValue("Revised queued request");
+    await fireEvent.click(within(editor).getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Edit queued message" })).not.toBeInTheDocument(),
+    );
+    expect(window.openbot.agent.editQueuedMessage).toHaveBeenLastCalledWith({
+      botId: "chief",
+      deliveryId: "edit-delivery",
+      text: "Revised queued request",
+      expectedText: "Original queued request",
+    });
+    await waitFor(() =>
+      expect(project.querySelector(".project-queue-preview")).toHaveTextContent(
+        "Revised queued request",
+      ),
+    );
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("searches text and filenames, filters errors and jumps from a result to the real request", async () => {
+    vi.mocked(window.openbot.agent.readConversation).mockImplementation(async (botId) => ({
+      botId,
+      threadId: "thread-chief",
+      activeTurnId: null,
+      revision: 1,
+      messages: [
+        {
+          id: "request",
+          author: "user",
+          turnId: "t1",
+          text: "Implement checkout",
+          createdAt: "2026-11-27T10:00:00Z",
+          status: "completed",
+        },
+        {
+          id: "result",
+          author: "assistant",
+          turnId: "t1",
+          text: "Checkout verified",
+          createdAt: "2026-11-27T10:01:00Z",
+          status: "completed",
+        },
+        {
+          id: "report",
+          author: "assistant",
+          text: "Attached report",
+          createdAt: "2026-11-27T10:02:00Z",
+          status: "completed",
+          attachments: [attachment("report", "report.pdf", "pdf")],
+        },
+        {
+          id: "failure",
+          author: "assistant",
+          text: "Validation failed",
+          createdAt: "2026-11-27T10:03:00Z",
+          status: "failed",
+        },
+      ],
+    }));
+    render(() => <App />);
+    await screen.findByRole("heading", { name: "Chief" });
+    const search = screen.getByRole("searchbox", { name: "Search messages and files" });
+    await fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    expect(search).toHaveFocus();
+    await fireEvent.input(search, { target: { value: "report.pdf" } });
+    await waitFor(() => expect(document.querySelectorAll("[data-message-id]")).toHaveLength(1));
+    expect(document.querySelector('[data-message-id="report"]')).not.toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Clear search and filters" }));
+    await fireEvent.change(screen.getByLabelText("Filter messages"), {
+      target: { value: "errors" },
+    });
+    expect(document.querySelectorAll("[data-message-id]")).toHaveLength(1);
+    expect(document.querySelector('[data-message-id="failure"]')).not.toBeNull();
+    await fireEvent.change(screen.getByLabelText("Filter messages"), {
+      target: { value: "results" },
+    });
+    const result = document.querySelector('[data-message-id="result"]');
+    if (!result) throw Error("Missing result");
+    await fireEvent.click(
+      within(result as HTMLElement).getByRole("button", { name: "Go to original request" }),
+    );
+    expect(screen.getByLabelText("Filter messages")).toHaveValue("all");
+    expect(document.querySelector('[data-message-id="request"]')).toHaveAttribute(
+      "data-highlighted",
+      "true",
+    );
+  });
+
   it("shows and controls queued work", async () => {
     render(() => <App />);
     await screen.findByRole("heading", { name: "Chief" });
@@ -1902,6 +2520,15 @@ describe("OpenBot connected desktop shell", () => {
         ],
       },
     });
+    const queue = screen.getByRole("region", { name: "Message queue" });
+    expect(queue).toHaveTextContent("Queue paused");
+    const pending = queue.querySelector("details");
+    expect(pending).not.toHaveAttribute("open");
+    const summary = queue.querySelector("summary");
+    if (!summary) throw new Error("Missing queue disclosure");
+    await fireEvent.click(summary);
+    expect(pending).toHaveAttribute("open");
+    expect(pending?.querySelector(".agent-queue-message-body")).toHaveTextContent("Later");
     await fireEvent.click(screen.getByRole("button", { name: "Resume queue" }));
     emitAgentEvent?.({
       type: "queue-changed",
@@ -2064,7 +2691,7 @@ describe("OpenBot connected desktop shell", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows an incoming agent marker without duplicating raw collaborator input", async () => {
+  it("lets the user inspect incoming agent messages without leaving the conversation", async () => {
     vi.mocked(window.openbot.agent.readConversation).mockImplementation(async (botId) => ({
       botId,
       threadId: "thread-chief",
@@ -2113,7 +2740,18 @@ describe("OpenBot connected desktop shell", () => {
     expect(
       await screen.findByRole("button", { name: "Open exchange with Sales Outbound" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("RAW_COLLABORATOR_RESULT")).not.toBeInTheDocument();
+    const details = screen.getByText("View message").closest("details");
+    expect(details).not.toHaveAttribute("open");
+    await fireEvent.click(screen.getByText("View message"));
+    expect(details).toHaveAttribute("open");
+    expect(details?.querySelector(".exchange-message-text")).toHaveTextContent(
+      "RAW_COLLABORATOR_RESULT",
+    );
+    expect(details?.querySelector(".exchange-route")).toHaveTextContent("Sales Outbound → Chief");
+    expect(details?.querySelector(".exchange-deliveries")).toHaveTextContent("Completed");
+    expect(window.openbot.agent.sendMessage).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByText("View message"));
+    expect(details).not.toHaveAttribute("open");
     expect(
       screen.getByText("Sales Outbound reports that the pipeline is ready."),
     ).toBeInTheDocument();

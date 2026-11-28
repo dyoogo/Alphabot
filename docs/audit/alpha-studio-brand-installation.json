@@ -1,0 +1,13 @@
+﻿{
+    "executable":  "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-alpha-studio-20261127\\AlphaStudioAI.exe",
+    "shortcut":  "C:\\Users\\DiogoMoura\\Desktop\\Alpha Studio AI.lnk",
+    "previousExecutable":  "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-security-20261126\\AlphaStudioAI.exe",
+    "sha256":  "6E0A9776D3F7FF823551F6AF58ADC36BCE486AB82483E5E45CC15FF8506D38D6",
+    "verified":  true,
+    "realProfileUnchanged":  true,
+    "signed":  false,
+    "company":  "Alpha Studio",
+    "upstreamAuthorReferencesInPackage":  0,
+    "noticeIncluded":  true,
+    "icon":  "build/alpha/icon.ico"
+}

@@ -1,0 +1,37 @@
+{
+  "executable": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-furry-gaze-20261127\\AlphaStudioAI.exe",
+  "sha256": "8DFBFBA9A1D6C8B9B871CAB91BA6EC696EDDC3653467C2F41AABCBFEEE17180F",
+  "asarSha256": "90D663E5BB3DFC3F2F3C08606D58CBCF4A7644A2050AC72D96FF605DC51EBAAD",
+  "verified": true,
+  "signed": false,
+  "longFur": true,
+  "pointerGaze": true,
+  "shortcuts": [
+    {
+      "shortcut": "C:\\Users\\DiogoMoura\\Desktop\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-plush-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-furry-gaze-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    },
+    {
+      "shortcut": "C:\\Users\\DiogoMoura\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Alpha Studio AI.lnk",
+      "previousTarget": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-plush-20261127\\AlphaStudioAI.exe",
+      "target": "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-furry-gaze-20261127\\AlphaStudioAI.exe",
+      "verified": true
+    }
+  ],
+  "realAppRestarted": false,
+  "realDataEdited": false,
+  "runningDeliveries": 1,
+  "queuedDeliveries": 15,
+  "testsPassed": 67,
+  "rendererTypecheckExit": 0,
+  "lintExit": 0,
+  "buildExit": 0,
+  "packageExit": 0,
+  "verifierExit": 0,
+  "visualExit": 0,
+  "reducedMotionVerified": true,
+  "gallery": ".alpha-runtime/furry-gallery.png",
+  "visualEvidence": ".alpha-runtime/furry-visual.json"
+}

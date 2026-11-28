@@ -1,0 +1,10 @@
+﻿{
+    "executable":  "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-mcp-server-20261126\\AlphaStudioAI.exe",
+    "shortcut":  "C:\\Users\\DiogoMoura\\Desktop\\Alpha Studio AI.lnk",
+    "previousExecutable":  "C:\\Users\\DiogoMoura\\AppData\\Local\\AlphaStudioAI\\Preview\\0.1.11-low-consumption-20261126-2246\\AlphaStudioAI.exe",
+    "sha256":  "E2045F27A0DFDE9DAA0EE5AFDB851FFF9472A07464A501813AC551866D4DD39B",
+    "verified":  true,
+    "realProfileUnchanged":  true,
+    "signed":  false,
+    "mcpServerDefault":  "disabled"
+}
